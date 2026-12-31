@@ -18,7 +18,15 @@ export default defineConfig({
         this.emitFile({
           type: 'asset',
           fileName: '_headers',
-          source: ['/*', ...rules, '/assets/*', '  Cache-Control: public, max-age=31536000, immutable', ''].join('\n'),
+          source: [
+            '/*',
+            ...rules,
+            '/assets/*',
+            '  Cache-Control: public, max-age=31536000, immutable',
+            '/wasm/*',
+            '  Cache-Control: public, max-age=86400',
+            '',
+          ].join('\n'),
         })
       },
     },

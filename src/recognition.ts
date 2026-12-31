@@ -20,12 +20,22 @@ export class Recognition {
     ready: () => void,
     update: (hands: Candidate[], w: number, h: number, time: number) => void,
     fail: () => void,
+    progress: (value: number) => void,
   ) {
-    this.timer = window.setTimeout(fail, 20000)
+    // Первый запуск по сети может занять дольше 20 секунд. Обрываем
+    // зависшую загрузку только после паузы без данных.
+    const watch = () => window.setTimeout(fail, 90000)
+    this.timer = watch()
     this.worker.onerror = fail
     this.worker.onmessage = ({ data }) => {
       if (this.stopped) return
       if (data.error) return fail()
+      if (typeof data.progress === 'number') {
+        clearTimeout(this.timer)
+        this.timer = watch()
+        progress(data.progress)
+        return
+      }
       if (data.ready) {
         clearTimeout(this.timer)
         ready()

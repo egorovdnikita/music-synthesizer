@@ -20,7 +20,7 @@ export type Phase =
   | 'lost'
   | 'return'
   | 'narrow'
-export type Status = { phase: Phase; blocked?: boolean; error?: Failure }
+export type Status = { phase: Phase; blocked?: boolean; error?: Failure; progress?: number }
 export class Session {
   private controller = new AbortController()
   private stream?: MediaStream
@@ -116,6 +116,7 @@ export class Session {
         },
         this.update,
         () => this.stop('model'),
+        (progress) => this.notify({ phase: 'loading', progress, blocked: this.blocked }),
       )
     } catch {
       this.stop('model')

@@ -210,6 +210,9 @@ function App() {
               phase !== 'rhythm' && (
                 <span className={error ? 'error' : ''} data-status={error ? 'negative' : undefined}>
                   {hint}
+                  {phase === 'loading' && !!status.progress && status.progress < 100 && (
+                    <span aria-hidden="true"> {status.progress} %</span>
+                  )}
                 </span>
               )
             )}
