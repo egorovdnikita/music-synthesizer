@@ -15,6 +15,7 @@ import {
   tools,
 } from './panels'
 import { Session, type Status } from './session'
+import { cancelPreparation, prepareVision } from './recognition'
 import { defaults, type Settings } from './gesture'
 import { errors } from './camera'
 import { mountCanvas } from './draw'
@@ -71,6 +72,7 @@ function App() {
   }
   const mute = () => edit({ muted: !s.muted })
   const stop = () => {
+    cancelPreparation()
     session.current?.stop()
     studio.stopPreview()
     composer.stop()
@@ -114,12 +116,28 @@ function App() {
     [running, preview, studio, creating, composer, activeAudio, method],
   )
   useEffect(() => {
+    const connection = (
+      navigator as Navigator & { connection?: { saveData: boolean; effectiveType: string } }
+    ).connection
+    // Дать студии отрисоваться. На очень медленной сети или в режиме
+    // экономии трафика скачивать модель только по запросу.
+    const idle = requestAnimationFrame(() => {
+      if (
+        document.hidden ||
+        session.current ||
+        connection?.saveData ||
+        connection?.effectiveType?.endsWith('2g')
+      )
+        return
+      prepareVision()
+    })
     function hide() {
       if (document.hidden) stop()
     }
     document.addEventListener('visibilitychange', hide)
     window.addEventListener('pagehide', stop)
     return () => {
+      cancelAnimationFrame(idle)
       document.removeEventListener('visibilitychange', hide)
       window.removeEventListener('pagehide', stop)
       stop()

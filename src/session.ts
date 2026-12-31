@@ -4,7 +4,7 @@ import { cameraError, capture, release, type Failure } from './camera.ts'
 import { stale, type Settings, type Voice } from './gesture.ts'
 import { DuoTracker, type Candidate } from './duo.ts'
 import type { Studio } from './studio.ts'
-import { Recognition } from './recognition.ts'
+import { cancelPreparation, prepareVision, Recognition } from './recognition.ts'
 
 export type Phase =
   | 'idle'
@@ -62,6 +62,8 @@ export class Session {
     if (composer) composer.attach(this.audio, settings)
     else this.studio.attach(this.audio, settings)
     notify({ phase: this.phase })
+    // При мгновенном клике загрузка идёт уже во время запроса разрешения.
+    prepareVision()
     void this.start()
   }
   private checkAudio() {
@@ -196,6 +198,7 @@ export class Session {
   }
   stop(error?: Failure) {
     if (this.controller.signal.aborted) return
+    cancelPreparation()
     this.controller.abort()
     this.audio.context.onstatechange = null
     this.composer?.stop()
