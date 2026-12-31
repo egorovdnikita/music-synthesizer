@@ -16,7 +16,7 @@ export class DuoTracker {
     this.two = false
     for (const role of roles) this.tracks[role].reset()
   }
-  update(hands: Candidate[], w: number, h: number, t: number, settings: Settings) {
+  update(hands: Candidate[], w: number, h: number, t: number, settings: Settings, percussive = false) {
     const distance = (a: Candidate, b: Candidate) => {
       const p = center(a.points),
         q = center(b.points)
@@ -52,7 +52,7 @@ export class DuoTracker {
         h,
         t,
         settings,
-        role === 'drums',
+        percussive || role === 'drums',
       )
     }
     const melody = track('lead', lead),

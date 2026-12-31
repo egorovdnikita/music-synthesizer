@@ -1,3 +1,4 @@
+import type { Composer } from './composer.ts'
 import { Synth } from './audio.ts'
 import { cameraError, capture, release, type Failure } from './camera.ts'
 import { stale, type Settings, type Voice } from './gesture.ts'
@@ -26,6 +27,7 @@ export class Session {
   private recognition?: Recognition
   private tracker = new DuoTracker()
   readonly studio: Studio
+  readonly composer?: Composer
   beat: Voice | null = null
   private phase: Phase = 'permission'
   private played = false
@@ -42,7 +44,13 @@ export class Session {
   get analyser() {
     return this.audio.analyser
   }
-  constructor(video: HTMLVideoElement, settings: Settings, studio: Studio, notify: (s: Status) => void) {
+  constructor(
+    video: HTMLVideoElement,
+    settings: Settings,
+    studio: Studio,
+    notify: (s: Status) => void,
+    composer?: Composer,
+  ) {
     this.studio = studio
     this.video = video
     this.settings = settings
@@ -50,7 +58,9 @@ export class Session {
     this.audio = new Synth()
     this.audio.context.onstatechange = () => this.checkAudio()
     this.resume()
-    this.studio.attach(this.audio, settings)
+    this.composer = composer
+    if (composer) composer.attach(this.audio, settings)
+    else this.studio.attach(this.audio, settings)
     notify({ phase: this.phase })
     void this.start()
   }
@@ -116,6 +126,7 @@ export class Session {
     this.stalled = window.setTimeout(() => this.stop(this.video.readyState < 2 ? 'missing' : 'model'), 15000)
   }
   private lost = () => {
+    this.composer?.lost()
     this.studio.lost()
     this.beat = null
     this.audio.silence()
@@ -136,12 +147,20 @@ export class Session {
       this.lost()
       return
     }
-    const { melody, beat, narrow } = this.tracker.update(hands, w, h, start, this.settings)
+    const { melody, beat, narrow } = this.tracker.update(hands, w, h, start, this.settings, !!this.composer)
+    // Одиночное перекрытие кистей не прерывает такт. Таймер от последней
+    // надёжной пары всё равно заглушит звук через 100 мс.
+    if (this.composer && !melody && !beat && !narrow && (this.voice || this.beat)) return
     clearTimeout(this.timeout)
     this.voice = melody
     this.beat = beat
-    this.audio.play(melody, this.settings)
-    this.studio.hand(beat, start)
+    if (this.composer) {
+      if (melody || beat) this.composer.update([melody, beat], start)
+      else this.composer.lost()
+    } else {
+      this.audio.play(melody, this.settings)
+      this.studio.hand(beat, start)
+    }
     if (!melody && !beat) {
       if (!narrow) {
         this.lost()
@@ -160,12 +179,17 @@ export class Session {
       this.lost()
     }, 100)
     if (melody?.level && !this.settings.muted && this.settings.volume && !this.blocked) this.played = true
-    if (beat) this.state(melody ? 'duo' : 'rhythm')
+    if (this.composer) this.state(melody && beat ? 'duo' : 'playing')
+    else if (beat) this.state(melody ? 'duo' : 'rhythm')
     else if (!melody?.open) this.state(this.played ? 'resting' : 'closed')
     else this.state(this.played ? 'playing' : 'quiet')
   }
   configure(settings: Settings) {
     this.settings = settings
+    if (this.composer) {
+      this.composer.configure(settings)
+      return
+    }
     this.studio.configure(settings)
     this.audio.play(this.voice, settings, false)
   }
@@ -173,6 +197,7 @@ export class Session {
     if (this.controller.signal.aborted) return
     this.controller.abort()
     this.audio.context.onstatechange = null
+    this.composer?.stop()
     this.studio.detach()
     this.audio.close()
     clearTimeout(this.lostTimer)

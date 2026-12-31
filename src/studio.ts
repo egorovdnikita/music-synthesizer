@@ -93,6 +93,40 @@ export class Studio {
     mode: 'idle',
     enabled: true,
   }
+  constructor() {
+    if (typeof sessionStorage === 'undefined') return
+    try {
+      const saved = JSON.parse(sessionStorage.getItem('efir.legacy') ?? 'null')
+      if (
+        !Array.isArray(saved?.saved) ||
+        saved.saved.length !== patterns.length ||
+        !Number.isInteger(saved.style) ||
+        !patterns[saved.style]
+      )
+        return
+      const valid = saved.saved.every(
+        (v: Setup) =>
+          Number.isInteger(v.bpm) &&
+          v.bpm >= 60 &&
+          v.bpm <= 180 &&
+          Number.isInteger(v.swing) &&
+          v.swing >= 0 &&
+          v.swing <= 60 &&
+          v.rows.length === 4 &&
+          v.rows.every((row) => row.length === 16 && row.every((x) => typeof x === 'boolean')),
+      )
+      if (valid) {
+        this.setups = saved.saved
+        this.state = { ...this.state, ...this.setups[saved.style], style: saved.style }
+      }
+    } catch {}
+  }
+  private save() {
+    if (typeof sessionStorage === 'undefined') return
+    try {
+      sessionStorage.setItem('efir.legacy', JSON.stringify({ saved: this.setups, style: this.state.style }))
+    } catch {}
+  }
   private listeners = new Set<() => void>()
   private output?: DrumOutput
   private manual?: Synth
@@ -125,6 +159,7 @@ export class Studio {
   private patch(values: Partial<State>) {
     if (!Object.keys(values).some((k) => this.state[k as keyof State] !== values[k as keyof State])) return
     this.state = { ...this.state, ...values }
+    if (values.rows || values.bpm !== undefined || values.swing !== undefined) this.save()
     for (const fn of this.listeners) fn()
   }
   private changeStyle(i: number, tempo: number | null = null) {

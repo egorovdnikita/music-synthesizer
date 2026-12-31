@@ -121,7 +121,7 @@ const actions: [keyof typeof tools, IconName, string][] = [
   ['guide', 'question-circle', 'Как играть'],
   ['video', 'videocamera', 'Показать видео'],
   ['wave', 'soundwave', 'Осциллограмма'],
-  ['beats', 'music-library', 'Секвенсор бита'],
+  ['beats', 'music-library', 'Секвенсор'],
   ['inspector', 'tuning-2', 'Параметры'],
 ]
 export function ToolRail({
@@ -151,7 +151,17 @@ const commands = [
   ['Перейти к действию', 'Tab'],
   ['Сменить вкладку', '← →'],
 ]
-export function GuidePanel({ visible, status, hint }: { visible: boolean; status: Status; hint: string }) {
+export function GuidePanel({
+  creating,
+  visible,
+  status,
+  hint,
+}: {
+  creating: boolean
+  visible: boolean
+  status: Status
+  hint: string
+}) {
   const [tab, setTab] = useState(0)
   const hand =
     status.phase === 'duo'
@@ -166,7 +176,36 @@ export function GuidePanel({ visible, status, hint }: { visible: boolean; status
   return (
     <aside className="panel guide" inert={!visible} aria-label="Как играть">
       <Tabs labels={['Жесты', 'Управление']} index={tab} select={setTab}>
-        {!tab ? (
+        {!tab && creating ? (
+          <>
+            <h3 className="guide-title">Играй любой рукой</h3>
+            <div className="row">
+              <Icon name="arrow-right" iconStyle="linear" size="3xs" />
+              Наведи ладонь на пэд внизу. Слева ударные, справа ноты
+            </div>
+            <div className="row">
+              <Icon name="arrow-down" iconStyle="linear" size="3xs" />
+              Резко опусти ладонь или сведи большой и указательный пальцы
+            </div>
+            <div className="row">
+              <Icon name="pulse" size="3xs" />
+              Чем быстрее взмах, тем громче удар
+            </div>
+            <h3 className="guide-title">Собери свой трек</h3>
+            <div className="row">
+              <Icon name="record-circle" size="3xs" />
+              Выбери «Запись». Первый удар запустит такт
+            </div>
+            <div className="row">
+              <Icon name="repeat" size="3xs" />
+              Добавляй партии по кругу. Отключи запись для импровизации
+            </div>
+            <div className="row">
+              <Icon name="music-notes" size="3xs" />
+              Щипок в верхней полосе выбирает инструмент. В «Тактах» можно менять темп и добавлять такты
+            </div>
+          </>
+        ) : !tab ? (
           <>
             <h3 className="guide-title">Первая рука · Мелодия</h3>
             {gestures.map(([icon, label]) => (
@@ -238,6 +277,7 @@ function Readout({ session }: { session: RefObject<Session | null> }) {
   )
 }
 export function Inspector({
+  mode,
   studio,
   visible,
   session,
@@ -247,6 +287,7 @@ export function Inspector({
 }: {
   visible: boolean
   session: RefObject<Session | null>
+  mode: React.ReactNode
   studio: Studio
   settings: Settings
   edit: Edit
@@ -254,6 +295,7 @@ export function Inspector({
 }) {
   return (
     <aside className="panel inspector" aria-label="Параметры" inert={!visible}>
+      {mode}
       <section>
         <h2>Звук</h2>
         <Readout key={String(running)} session={session} />

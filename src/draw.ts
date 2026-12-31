@@ -1,4 +1,6 @@
 import { clamp, note, type Point, type Voice } from './gesture.ts'
+import type { Composer } from './composer.ts'
+import { controlZone } from './score.ts'
 import type { Studio } from './studio.ts'
 import { patterns, lanes } from './rhythm.ts'
 import type { Session } from './session.ts'
@@ -40,6 +42,7 @@ export function mountCanvas(
   session: () => Session | null,
   options: () => { wave: boolean; silent: boolean },
   studio: Studio,
+  composer?: Composer,
 ) {
   const c = canvas.getContext('2d')!
   let colors = palette(canvas),
@@ -47,6 +50,7 @@ export function mountCanvas(
     h = 0,
     id = 0
   const samples = new Float32Array(1024)
+  let padCenters: number[] = []
   function draw() {
     const s = session(),
       v = s?.voice,
@@ -56,7 +60,7 @@ export function mountCanvas(
     c.clearRect(0, 0, w, h)
     const map = fit(w, h, video.videoWidth || 1, video.videoHeight || 1)
     const p = v ? map(v.palm) : { x: w / 2, y: h / 2 }
-    const y = Math.floor(p.y) + 0.5
+    const y = Math.floor(composer ? h / 2 : p.y) + 0.5
     c.strokeStyle = colors.pink
     c.lineWidth = 1
     c.globalAlpha = v || rhythm.mode !== 'idle' ? 1 : 0.55
@@ -66,8 +70,8 @@ export function mountCanvas(
     c.stroke()
     c.globalAlpha = 1
     const audible = !silent && !!v?.level
-    const analyser = s?.analyser ?? studio.analyser
-    if (wave && analyser && !silent && (audible || rhythm.mode !== 'idle')) {
+    const analyser = s?.analyser ?? composer?.analyser ?? studio.analyser
+    if (wave && analyser && !silent && (composer || audible || rhythm.mode !== 'idle')) {
       analyser.getFloatTimeDomainData(samples)
       let peak = 0.18
       for (const sample of samples) peak = Math.max(peak, Math.abs(sample))
@@ -75,6 +79,40 @@ export function mountCanvas(
       for (let i = 0; i < samples.length; i++)
         c.lineTo((i * w) / (samples.length - 1), y + (18 * samples[i]) / peak)
       c.stroke()
+    }
+    if (composer) {
+      if (!s) return
+      const boundary = map({ x: 0, y: controlZone }).y
+      const controls = composer.controls
+      c.strokeStyle = colors.ink
+      c.globalAlpha = 0.15
+      c.setLineDash([3, 6])
+      c.beginPath()
+      c.moveTo(0, boundary)
+      c.lineTo(w, boundary)
+      c.stroke()
+      c.setLineDash([])
+      c.globalAlpha = 1
+      ;[v, beat].forEach((voice, i) => {
+        if (!voice) return
+        const pos = map(voice.palm)
+        const { pad, tool } = composer.gestures[i]
+        const struck = !!composer.snapshot.flashes[pad]
+        const label = tool >= 0 ? controls[tool] : pad >= 0 ? composer.padName(pad) : ''
+        if (pad >= 0) {
+          const target = padCenters[pad] ?? pos.x
+          c.lineWidth = 1
+          c.strokeStyle = colors.pink
+          c.globalAlpha = struck ? 0.95 : 0.42
+          c.beginPath()
+          c.moveTo(pos.x, pos.y)
+          c.lineTo(target, h - 38)
+          c.stroke()
+          c.globalAlpha = 1
+        }
+        drawHand(voice, pos.x, pos.y, struck && !silent, label, map)
+      })
+      return
     }
     if (v)
       drawHand(
@@ -177,6 +215,11 @@ export function mountCanvas(
   function resize() {
     const dpr = window.devicePixelRatio
     const bounds = canvas.getBoundingClientRect()
+    if (composer)
+      padCenters = Array.from(canvas.parentElement!.querySelectorAll('.pad'), (el) => {
+        const b = el.getBoundingClientRect()
+        return b.left - bounds.left + b.width / 2
+      })
     w = bounds.width
     h = bounds.height
     canvas.width = Math.round(w * dpr)
@@ -196,7 +239,7 @@ export function mountCanvas(
     id = requestAnimationFrame(tick)
   }
   resize()
-  if (session() || studio.previewing) tick()
+  if (session() || studio.previewing || composer?.analyser) tick()
   window.addEventListener('resize', resize)
   return () => {
     cancelAnimationFrame(id)

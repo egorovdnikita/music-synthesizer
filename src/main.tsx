@@ -20,9 +20,19 @@ import { errors } from './camera'
 import { mountCanvas } from './draw'
 
 import { Studio } from './studio'
+import { Composer } from './composer'
+import { StudioField, StudioInspector, Timeline, Mode } from './Workstation'
 import { BeatPanel } from './BeatPanel'
 
 function App() {
+  const [composer] = useState(() => new Composer())
+  const [creating, mode] = useState(true)
+  const activeAudio = useSyncExternalStore(composer.subscribe, () => composer.snapshot.active)
+  useEffect(() => {
+    void composer.restoreClip()
+    window.addEventListener('pagehide', composer.persist)
+    return () => window.removeEventListener('pagehide', composer.persist)
+  }, [composer])
   const [studio] = useState(() => new Studio())
   const preview = useSyncExternalStore(studio.subscribe, () => studio.snapshot.mode === 'preview')
 
@@ -43,6 +53,7 @@ function App() {
   const edit = (patch: Partial<Settings>) => {
     const next = { ...s, ...patch }
     if (session.current) session.current.configure(next)
+    else if (creating) composer.configure(next)
     else studio.configure(next)
     set(next)
   }
@@ -50,6 +61,7 @@ function App() {
   const stop = () => {
     session.current?.stop()
     studio.stopPreview()
+    composer.stop()
   }
   const togglePreview = () => {
     if (studio.previewing) studio.stopPreview()
@@ -58,11 +70,18 @@ function App() {
   function start() {
     if (session.current) return
     studio.stopPreview()
+    composer.stop()
     try {
-      session.current = new Session(video.current!, s, studio, (next) => {
-        if (next.phase === 'idle') session.current = null
-        setStatus(next)
-      })
+      session.current = new Session(
+        video.current!,
+        s,
+        studio,
+        (next) => {
+          if (next.phase === 'idle') session.current = null
+          setStatus(next)
+        },
+        creating ? composer : undefined,
+      )
     } catch {
       setStatus({ phase: 'idle', error: 'audio' })
     }
@@ -78,8 +97,9 @@ function App() {
         () => session.current,
         () => options.current,
         studio,
+        creating ? composer : undefined,
       ),
-    [running, preview, studio],
+    [running, preview, studio, creating, composer, activeAudio],
   )
   useEffect(() => {
     function hide() {
@@ -96,6 +116,7 @@ function App() {
   useEffect(() => {
     function key(e: KeyboardEvent) {
       if (e.repeat || e.altKey || e.metaKey || e.ctrlKey) return
+      if (e.defaultPrevented) return
       if (e.key === 'Escape') {
         if (open) {
           popup(false)
@@ -104,7 +125,7 @@ function App() {
       }
       if (
         e.code === 'Space' &&
-        (running || preview) &&
+        (running || preview || activeAudio) &&
         !pending &&
         !(e.target as Element).closest('button,input,select,textarea,[contenteditable]')
       ) {
@@ -115,13 +136,38 @@ function App() {
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   })
-  const hint = error ? errors[error] : hints[phase]
+  const hint = error
+    ? errors[error]
+    : creating && phase === 'ready'
+      ? 'Покажи ладонь и ударь вниз над пэдом'
+      : creating && phase === 'idle'
+        ? 'Играй с камеры или нажимай на пэды'
+        : creating && (phase === 'playing' || phase === 'duo')
+          ? 'Сведи большой и указательный пальцы или резко опусти ладонь'
+          : hints[phase]
+  const switcher = (
+    <Mode
+      creating={creating}
+      change={(value) => {
+        if (value === creating) return
+        stop()
+        mode(value)
+        composer.configure(s)
+      }}
+    />
+  )
   const blockedAudio = running && !pending && blocked
   return (
-    <main data-guide={active.guide} data-inspector={active.inspector} data-beats={active.beats}>
+    <main
+      data-creating={creating}
+      data-guide={active.guide}
+      data-inspector={active.inspector}
+      data-beats={active.beats}
+    >
       <div className="playfield">
         <video ref={video} muted playsInline className={active.video ? 'visible' : ''} />
         <canvas ref={canvas} aria-hidden="true" />
+        {creating && <StudioField composer={composer} running={running && !pending} />}
         <div className="prompt" aria-live="polite">
           {!running && error !== 'insecure' ? (
             <Button
@@ -167,18 +213,32 @@ function App() {
         </div>
       </div>
       <SessionBar status={status} />
-      <TransportBar running={running || preview} pending={pending} stop={stop} muted={s.muted} mute={mute} />
-      <ToolRail active={active} toggle={(k) => toggle({ ...active, [k]: !active[k] })} />
-      <GuidePanel visible={active.guide} status={status} hint={hint} />
-      {active.beats && <BeatPanel studio={studio} camera={running} togglePreview={togglePreview} />}
-      <Inspector
-        studio={studio}
-        visible={active.inspector}
-        session={session}
-        settings={s}
-        edit={edit}
-        running={running}
+      <TransportBar
+        running={running || preview || activeAudio}
+        pending={pending}
+        stop={stop}
+        muted={s.muted}
+        mute={mute}
       />
+      <ToolRail active={active} toggle={(k) => toggle({ ...active, [k]: !active[k] })} />
+      <GuidePanel creating={creating} visible={active.guide} status={status} hint={hint} />
+      {active.beats && creating && <Timeline composer={composer} />}
+      {active.beats && !creating && (
+        <BeatPanel studio={studio} camera={running} togglePreview={togglePreview} />
+      )}
+      {creating ? (
+        <StudioInspector composer={composer} mode={switcher} visible={active.inspector} />
+      ) : (
+        <Inspector
+          mode={switcher}
+          studio={studio}
+          visible={active.inspector}
+          session={session}
+          settings={s}
+          edit={edit}
+          running={running}
+        />
+      )}
       <LevelControl volume={s.volume} edit={edit} open={open} toggle={popup} />
     </main>
   )
