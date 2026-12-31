@@ -9,7 +9,8 @@
   "scripts": {
     "prepare": "node scripts/assets.mjs",
     "dev": "vite",
-    "build": "node scripts/assets.mjs && tsc --noEmit && vite build",
+    "build": "node scripts/assets.mjs && tsc --noEmit && vite build && node scripts/site.mjs",
+    "deploy": "npm test && npm run build && npx --yes wrangler@4.171.0 pages deploy dist --project-name efir-studio --branch main",
     "preview": "vite preview --host localhost --port 4173 --strictPort",
     "test": "node --test tests/*.test.ts"
   },

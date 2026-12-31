@@ -3,6 +3,7 @@ dist/
 .DS_Store
 *.local
 public/wasm/
+.wrangler/
 
 # Исходное задание с личными ссылками остаётся локально.
 /ТЗ.md
