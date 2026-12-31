@@ -1009,6 +1009,48 @@ main[data-creating='true'] {
   grid-template-columns: 1.14fr 1fr 1fr;
   margin: 0 var(--spacing-3xs);
 }
+.tuning-controls {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-4xs);
+  margin: var(--spacing-3xs);
+}
+.tuning-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-2xs);
+  pointer-events: auto;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: var(--spacing-6) var(--spacing-6) var(--spacing-6) var(--spacing-xs);
+  border-radius: var(--rounding-full);
+  max-width: 100%;
+  width: max-content;
+}
+.tuning-head .caption {
+  white-space: nowrap;
+}
+.tuning-hint {
+  position: absolute;
+  bottom: var(--spacing-2xs);
+  text-align: center;
+  inset-inline: 0;
+}
+.timeline[inert] {
+  opacity: 0.5;
+}
+@media (height < 900px) {
+  .guide:has(.tuning-controls) .extra-guide {
+    display: none;
+  }
+}
+@media (height < 800px) {
+  .guide:has(.tuning-controls) .shift-help {
+    display: none;
+  }
+}
 .gesture-instruction {
   margin: var(--spacing-2xs) var(--spacing-3xs) var(--spacing-xs);
   text-wrap: pretty;

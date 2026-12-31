@@ -51,6 +51,21 @@ export function StudioField({ composer: c, running }: { composer: Composer; runn
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   }, [c])
+  if (s.tuning)
+    return (
+      <div className="performance tuning-panel">
+        <div className="tuning-head panel">
+          <span className="caption played-label">{s.tuningStep + 1} / 5</span>
+          <span role="status">{s.tuning}</span>
+          <Button family="neutral" size="xs" appearance="ghost" onClick={() => c.cancelTuning()}>
+            Отмена
+          </Button>
+        </div>
+        <div className="tuning-hint caption muted">
+          Звук и запись на паузе. Удерживай жест до заполнения кольца.
+        </div>
+      </div>
+    )
   const fingerMode = s.method !== 'strike'
   const groups = s.groups.split(',')
   const selected = (group: number) => groups.includes(String(group))
@@ -152,9 +167,10 @@ export function StudioField({ composer: c, running }: { composer: Composer; runn
   )
 }
 
-export function FingerGuide({ composer: c }: { composer: Composer }) {
+export function FingerGuide({ composer: c, running }: { composer: Composer; running: boolean }) {
   const s = useScore(c)
   const groups = s.groups.split(',')
+  const tuned = s.tuned.includes(s.method)
   const id = useId()
   return (
     <>
@@ -178,7 +194,7 @@ export function FingerGuide({ composer: c }: { composer: Composer }) {
       </div>
       {s.method !== 'strike' && (
         <>
-          <div className="finger-map">
+          <div className="finger-map" inert={!!s.tuning}>
             <div className="finger-line caption muted">
               <span>Палец</span>
               <span>Слева</span>
@@ -209,10 +225,34 @@ export function FingerGuide({ composer: c }: { composer: Composer }) {
               </div>
             ))}
           </div>
-          <div className="row">
+          <div className="row shift-help">
             <Icon name="arrow-right" size="3xs" iconStyle="linear" />
             Сдвигай ладонь для смены группы
           </div>
+          {running && (
+            <div className="tuning-controls">
+              <Button
+                size="xs"
+                family="neutral"
+                appearance="soft"
+                fullWidth
+                disabled={s.armed || s.playing}
+                onClick={() => (s.tuning ? c.cancelTuning() : c.startTuning())}
+              >
+                {s.tuning ? 'Отменить настройку' : tuned ? 'Настроить заново' : 'Настроить пальцы'}
+              </Button>
+              {tuned && !s.tuning && (
+                <Action
+                  name="restart"
+                  small
+                  side="top"
+                  linear
+                  label="Сбросить настройку пальцев"
+                  onClick={() => c.clearTuning()}
+                />
+              )}
+            </div>
+          )}
         </>
       )}
       <h3 className="guide-title">Запись и инструменты</h3>
@@ -220,13 +260,13 @@ export function FingerGuide({ composer: c }: { composer: Composer }) {
         <Icon name="arrow-up" iconStyle="linear" size="3xs" />
         {s.method === 'strike'
           ? 'Сведи пальцы над кнопкой вверху'
-          : 'Подними точку на ладони выше пунктира. Выбери сторону и коснись пальца с номером команды'}
+          : 'Подними точку выше пунктира. Выбери сторону и номер команды'}
       </div>
       <div className="row">
         <Icon name="record-circle" size="3xs" />
         {s.method === 'strike'
           ? 'Для записи удерживай щипок над «Запись» до заполнения кольца'
-          : 'Для записи удерживай большой и указательный вместе вверху слева до заполнения кольца'}
+          : 'Для записи вверху слева удерживай щипок № 1 до заполнения кольца'}
       </div>
       <div className="row extra-guide">
         <Icon name="music-notes" size="3xs" />В «Тактах» можно менять темп и добавлять такты
@@ -442,7 +482,7 @@ export function Timeline({ composer: c }: { composer: Composer }) {
   useEffect(close, [s.bar])
   const track = (lane: number) => tracks[lane]
   return (
-    <aside className="panel beats timeline" aria-label="Секвенсор трека">
+    <aside className="panel beats timeline" aria-label="Секвенсор трека" inert={!!s.tuning}>
       <div className="beat-head">
         <Action
           name={s.playing ? 'pause' : 'play'}

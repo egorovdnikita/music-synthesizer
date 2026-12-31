@@ -54,6 +54,38 @@ export function mountCanvas(
     const { wave, silent } = options()
     c.clearRect(0, 0, w, h)
     const map = fit(w, h, video.videoWidth || 1, video.videoHeight || 1)
+    if (composer?.snapshot.tuning) {
+      const step = composer.snapshot.tuningStep
+      const target = step === 1 ? [2] : step === 3 ? [3] : []
+      for (const hand of [v, beat]) {
+        if (!hand) continue
+        const alone = !(v && beat)
+        paintHand(
+          hand.hand.map(map),
+          colors,
+          w,
+          h,
+          true,
+          alone ? target : [],
+          composer.snapshot.method === 'touch',
+        )
+        if (!alone) continue
+        const pos = map(hand.palm)
+        c.save()
+        c.lineWidth = 3
+        c.lineCap = 'round'
+        c.beginPath()
+        c.arc(pos.x, pos.y, 16, 0, 2 * Math.PI)
+        c.strokeStyle = colors.page
+        c.stroke()
+        c.beginPath()
+        c.arc(pos.x, pos.y, 16, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * composer.tuningProgress)
+        c.strokeStyle = colors.blue
+        c.stroke()
+        c.restore()
+      }
+      return
+    }
     const p = v ? map(v.palm) : { x: w / 2, y: h / 2 }
     const y = Math.floor(composer ? h / 2 : p.y) + 0.5
     c.strokeStyle = colors.blue

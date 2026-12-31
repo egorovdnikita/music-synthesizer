@@ -1,4 +1,5 @@
 import { FingerGesture, groupAt, methodIds, RecordHold, type PlayMethod } from './fingers.ts'
+import { defaultProfile, FingerTuning } from './fingerTuning.ts'
 import { Synth } from './audio.ts'
 import { defaults, type Voice, type Settings } from './gesture.ts'
 import { Clock, type Step } from './rhythm.ts'
@@ -36,6 +37,9 @@ function loadMethod(): PlayMethod {
 }
 type Snapshot = {
   method: PlayMethod
+  tuning: string
+  tuningStep: number
+  tuned: PlayMethod[]
   groups: string
   feedback: string
   arranging: boolean
@@ -61,6 +65,9 @@ export const occupied = (bar: Bar) => bar.some((row) => row.some(Boolean))
 export class Composer {
   private state: Snapshot = {
     method: loadMethod(),
+    tuning: '',
+    tuningStep: 0,
+    tuned: [],
     groups: '',
     feedback: '',
     arranging: false,
@@ -99,6 +106,10 @@ export class Composer {
   private hands = false
   private recordHold = new RecordHold()
   readonly fingers = [new FingerGesture(), new FingerGesture()]
+  private tuner?: FingerTuning
+  get tuningProgress() {
+    return this.tuner?.progress ?? 0
+  }
   private captured = new WeakMap<Step, Map<number, Hit>>()
   readonly gestures = [new Strike(), new Strike()]
   get analyser() {
@@ -296,6 +307,7 @@ export class Composer {
     }, 155)
   }
   playPad(pad: number, velocity = 0.94, latency = 0) {
+    if (this.tuner) return
     const { lane, pitch } = padEvent(
       pad,
       this.state.lane,
@@ -365,11 +377,58 @@ export class Composer {
   }
   method(method: PlayMethod) {
     if (method === this.state.method) return
+    this.cancelTuning()
     this.resetHands()
     this.patch({ method })
     try {
       localStorage.setItem('efir.gesture', method)
     } catch {}
+  }
+  startTuning() {
+    const { method, playing, armed } = this.state
+    if (this.tuner || method === 'strike' || playing || armed) return
+    this.resetHands()
+    this.sampler?.hush()
+    this.tuner = new FingerTuning(method, this.fingers[0].profile)
+    this.patch({ tuning: this.tuner.prompt, tuningStep: 0 })
+  }
+  cancelTuning() {
+    if (!this.tuner) return
+    this.tuner = undefined
+    this.resetHands()
+    this.patch({ tuning: '', tuningStep: 0 })
+  }
+  clearTuning() {
+    this.cancelTuning()
+    const { method, tuned } = this.state
+    for (const hand of this.fingers) {
+      const current = hand.profile,
+        defaults = defaultProfile()
+      if (method === 'touch') {
+        hand.profile = { ...current, touch: defaults.touch }
+        hand.personalTouch = false
+      } else hand.profile = { ...current, bend: defaults.bend, coupling: defaults.coupling }
+    }
+    this.resetHands()
+    this.patch({ tuned: tuned.filter((m) => m !== method) })
+  }
+  private tune(voices: (Voice | null)[], time: number) {
+    const tuner = this.tuner!
+    const profile = tuner.update(
+      voices.flatMap((v) => (v?.fingers ? [v.fingers] : [])),
+      time,
+    )
+    if (!profile) {
+      this.patch({ tuning: tuner.prompt, tuningStep: tuner.step })
+      return
+    }
+    const { method, tuned } = this.state
+    for (const hand of this.fingers) {
+      hand.profile = profile
+      if (method === 'touch') hand.personalTouch = true
+    }
+    this.cancelTuning()
+    this.patch({ tuned: [...new Set([...tuned, method])], feedback: 'Пальцы настроены' })
   }
   private resetHands() {
     this.recordHold.reset()
@@ -379,6 +438,10 @@ export class Composer {
   }
   update(voices: (Voice | null)[], time: number) {
     this.hands = true
+    if (this.tuner) {
+      this.tune(voices, time)
+      return
+    }
     this.gain()
     const { method } = this.state
     const latency = Math.max(0, performance.now() - time)
@@ -422,7 +485,8 @@ export class Composer {
           commands.set(offset + n, i)
           continue
         }
-        this.playPad(offset + n, 0.94, latency)
+        // Подтверждение не сдвигает слабый удар на следующий шаг сетки.
+        this.playPad(offset + n, 0.94, latency + Math.max(0, time - hand.onset[n]))
         played.push(this.padName(offset + n))
       }
     })
@@ -473,6 +537,7 @@ export class Composer {
     this.timer = window.setInterval(this.tick, 16)
   }
   transport() {
+    if (this.tuner) return
     if (this.clock) this.pause()
     else this.play()
   }
@@ -491,6 +556,7 @@ export class Composer {
     this.patch({ active: false })
   }
   lost() {
+    if (this.tuner) this.tune([], performance.now())
     if (!this.hands) return
     this.hands = false
     this.resetHands()
@@ -498,6 +564,7 @@ export class Composer {
     this.patch({ armed: false })
   }
   stop() {
+    this.cancelTuning()
     this.lost()
     this.pause()
     this.sampler = undefined

@@ -1,5 +1,5 @@
 import { measureFingers, type FingerInput } from './fingers.ts'
-export type Point = { x: number; y: number }
+export type Point = { x: number; y: number; z?: number }
 export type Hand = Point[]
 export type Settings = {
   bright: boolean

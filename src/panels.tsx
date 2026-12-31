@@ -204,7 +204,10 @@ export function GuidePanel({
     <aside className="panel guide" inert={!visible} aria-label="Как играть">
       <Tabs labels={['Жесты', 'Управление']} index={tab} select={setTab}>
         {!tab && creating ? (
-          <FingerGuide composer={composer} />
+          <FingerGuide
+            composer={composer}
+            running={!['idle', 'permission', 'loading'].includes(status.phase)}
+          />
         ) : !tab ? (
           <>
             <h3 className="guide-title">Первая рука · Мелодия</h3>

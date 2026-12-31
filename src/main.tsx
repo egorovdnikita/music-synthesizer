@@ -43,6 +43,7 @@ function App() {
   const [s, set] = useState(defaults)
   const [active, toggle] = useState(tools)
   const method = useSyncExternalStore(composer.subscribe, () => composer.snapshot.method)
+  const tuning = useSyncExternalStore(composer.subscribe, () => !!composer.snapshot.tuning)
   const [beforeStage, saveStage] = useState<typeof tools | null>(null)
   const focus = () => {
     if (beforeStage) {
@@ -132,7 +133,8 @@ function App() {
         if (open) {
           popup(false)
           document.querySelector<HTMLButtonElement>('.percent')?.focus()
-        } else if (!document.fullscreenElement) stop()
+        } else if (tuning) composer.cancelTuning()
+        else if (!document.fullscreenElement) stop()
       }
       if (
         e.code === 'Space' &&
@@ -160,7 +162,7 @@ function App() {
             ? 'Сведи большой и указательный пальцы или резко опусти ладонь'
             : method === 'bend'
               ? 'Согни один из четырёх пальцев'
-              : 'Коснись большим пальцем одного из четырёх'
+              : 'Сомкни два пальца для звука'
           : hints[phase]
   const switcher = (
     <Mode
@@ -185,32 +187,34 @@ function App() {
         <video ref={video} muted playsInline className={active.video ? 'visible' : ''} />
         <canvas ref={canvas} aria-hidden="true" />
         {creating && <StudioField composer={composer} running={running && !pending} />}
-        <div className="prompt" aria-live="polite">
-          {!running && error !== 'insecure' ? (
-            <Button
-              size="m"
-              family="accent"
-              appearance="solid"
-              startIcon={<Icon name="videocamera" />}
-              onClick={start}
-            >
-              {error ? 'Повторить' : 'Включить камеру'}
-            </Button>
-          ) : blockedAudio ? (
-            <Button size="m" onClick={() => session.current?.resume()}>
-              Включить звук
-            </Button>
-          ) : (
-            phase !== 'playing' &&
-            phase !== 'resting' &&
-            phase !== 'duo' &&
-            phase !== 'rhythm' && (
-              <span className={error ? 'error' : ''} data-status={error ? 'negative' : undefined}>
-                {hint}
-              </span>
-            )
-          )}
-        </div>
+        {!tuning && (
+          <div className="prompt" aria-live="polite">
+            {!running && error !== 'insecure' ? (
+              <Button
+                size="m"
+                family="accent"
+                appearance="solid"
+                startIcon={<Icon name="videocamera" />}
+                onClick={start}
+              >
+                {error ? 'Повторить' : 'Включить камеру'}
+              </Button>
+            ) : blockedAudio ? (
+              <Button size="m" onClick={() => session.current?.resume()}>
+                Включить звук
+              </Button>
+            ) : (
+              phase !== 'playing' &&
+              phase !== 'resting' &&
+              phase !== 'duo' &&
+              phase !== 'rhythm' && (
+                <span className={error ? 'error' : ''} data-status={error ? 'negative' : undefined}>
+                  {hint}
+                </span>
+              )
+            )}
+          </div>
+        )}
         <div className="below" aria-live="polite">
           {pending ? (
             <Button family="neutral" size="xs" appearance="ghost" onClick={stop}>
@@ -253,7 +257,7 @@ function App() {
         creating={creating}
         visible={active.guide}
         status={status}
-        hint={hint}
+        hint={tuning ? 'Идёт настройка пальцев' : hint}
       />
       {active.beats && creating && <Timeline composer={composer} />}
       {active.beats && !creating && (
