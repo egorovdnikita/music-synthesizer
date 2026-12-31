@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
+import { FingerGuide } from './Workstation'
+import type { Composer } from './composer'
 import { BeatSettings } from './BeatPanel'
 import type { Studio } from './studio'
 import { Button } from '@box-ui/react'
@@ -125,9 +127,13 @@ const actions: [keyof typeof tools, IconName, string][] = [
   ['inspector', 'tuning-2', 'Параметры'],
 ]
 export function ToolRail({
+  focus,
+  stage,
   active,
   toggle,
 }: {
+  focus: () => void
+  stage: boolean
   active: typeof tools
   toggle: (k: keyof typeof tools) => void
 }) {
@@ -136,6 +142,13 @@ export function ToolRail({
       {actions.map(([key, name, label]) => (
         <Action key={key} name={name} pressed={active[key]} label={label} onClick={() => toggle(key)} />
       ))}
+      <Action
+        name={stage ? 'minimize-square' : 'maximize-square'}
+        linear
+        pressed={stage}
+        label={stage ? 'Вернуть панели' : 'Развернуть инструмент'}
+        onClick={focus}
+      />
     </nav>
   )
 }
@@ -152,17 +165,20 @@ const commands = [
   ['Сменить вкладку', '← →'],
 ]
 export function GuidePanel({
+  composer,
   creating,
   visible,
   status,
   hint,
 }: {
+  composer: Composer
   creating: boolean
   visible: boolean
   status: Status
   hint: string
 }) {
   const [tab, setTab] = useState(0)
+  const feedback = useSyncExternalStore(composer.subscribe, () => composer.snapshot.feedback)
   const hand =
     status.phase === 'duo'
       ? 'Две руки в кадре'
@@ -177,34 +193,7 @@ export function GuidePanel({
     <aside className="panel guide" inert={!visible} aria-label="Как играть">
       <Tabs labels={['Жесты', 'Управление']} index={tab} select={setTab}>
         {!tab && creating ? (
-          <>
-            <h3 className="guide-title">Играй любой рукой</h3>
-            <div className="row">
-              <Icon name="arrow-right" iconStyle="linear" size="3xs" />
-              Наведи ладонь на пэд внизу. Слева ударные, справа ноты
-            </div>
-            <div className="row">
-              <Icon name="arrow-down" iconStyle="linear" size="3xs" />
-              Резко опусти ладонь или сведи большой и указательный пальцы
-            </div>
-            <div className="row">
-              <Icon name="pulse" size="3xs" />
-              Чем быстрее взмах, тем громче удар
-            </div>
-            <h3 className="guide-title">Собери свой трек</h3>
-            <div className="row">
-              <Icon name="record-circle" size="3xs" />
-              Выбери «Запись». Первый удар запустит такт
-            </div>
-            <div className="row">
-              <Icon name="repeat" size="3xs" />
-              Добавляй партии по кругу. Отключи запись для импровизации
-            </div>
-            <div className="row">
-              <Icon name="music-notes" size="3xs" />
-              Щипок в верхней полосе выбирает инструмент. В «Тактах» можно менять темп и добавлять такты
-            </div>
-          </>
+          <FingerGuide composer={composer} />
         ) : !tab ? (
           <>
             <h3 className="guide-title">Первая рука · Мелодия</h3>
@@ -237,7 +226,16 @@ export function GuidePanel({
             </div>
           </>
         ) : (
-          commands.map(([label, key]) => (
+          (creating
+            ? [
+                ['Ударные', '1 – 4'],
+                ['Пэды в центре', 'A S D F'],
+                ['Пэды справа', 'G H J K'],
+                ['Убрать шаг', 'Delete'],
+                ...commands,
+              ]
+            : commands
+          ).map(([label, key]) => (
             <div className="row" key={label}>
               {label}
               <kbd className="caption">{key}</kbd>
@@ -247,7 +245,7 @@ export function GuidePanel({
       </Tabs>
       <div className="guide-note">
         <div className="caption">{hand}</div>
-        {hint}
+        {creating && feedback ? <span className="played-label">{feedback}</span> : hint}
       </div>
     </aside>
   )

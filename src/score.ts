@@ -9,7 +9,16 @@ const scales = [
   [0, 3, 5, 7, 10],
   [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
 ]
-export type Hit = { pitch: number; velocity: number }
+export type Hit = { pitch: number; velocity: number; extra?: number[] }
+export function combinePitch(hit: Hit | null, pitch: number, velocity: number, toggle = false): Hit | null {
+  const notes = hit ? [hit.pitch, ...(hit.extra ?? [])] : []
+  const found = notes.indexOf(pitch)
+  if (found !== -1 && toggle) notes.splice(found, 1)
+  else if (found === -1 && notes.length < 8) notes.push(pitch)
+  if (!notes.length) return null
+  const level = toggle ? (hit?.velocity ?? velocity) : Math.max(hit?.velocity ?? 0, velocity)
+  return { pitch: notes[0], velocity: level, ...(notes.length > 1 ? { extra: notes.slice(1) } : {}) }
+}
 export type Bar = (Hit | null)[][]
 export type Song = {
   bars: Bar[]
@@ -56,7 +65,12 @@ export function validSong(song: Song) {
                   hit.pitch <= 35 &&
                   Number.isFinite(hit.velocity) &&
                   hit.velocity > 0 &&
-                  hit.velocity <= 1),
+                  hit.velocity <= 1 &&
+                  (hit.extra === undefined ||
+                    (Array.isArray(hit.extra) &&
+                      hit.extra.length <= 7 &&
+                      new Set([hit.pitch, ...hit.extra]).size === hit.extra.length + 1 &&
+                      hit.extra.every((n: number) => Number.isInteger(n) && n >= 0 && n <= 35)))),
             ),
         ),
     ) &&

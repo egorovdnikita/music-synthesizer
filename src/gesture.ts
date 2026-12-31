@@ -1,3 +1,4 @@
+import { measureFingers, type FingerInput } from './fingers.ts'
 export type Point = { x: number; y: number }
 export type Hand = Point[]
 export type Settings = {
@@ -40,7 +41,15 @@ export function measure(hand: Hand, w: number, h: number) {
   const width = distance(hand[5], hand[17], w, h)
   return width < Math.min(w, h) * 0.04 ? null : distance(hand[4], hand[8], w, h) / width
 }
-export type Voice = { hand: Hand; palm: Point; hz: number; level: number; color: number; open: boolean }
+export type Voice = {
+  fingers?: FingerInput
+  hand: Hand
+  palm: Point
+  hz: number
+  level: number
+  color: number
+  open: boolean
+}
 export class Tracker {
   last?: Hand
   filtered?: Hand
@@ -96,6 +105,7 @@ export class Tracker {
     if (this.step !== undefined) hz = 440 * 2 ** (this.step / 12)
     return {
       hand: points,
+      fingers: rhythmic ? measureFingers(hand, w, h) : undefined,
       palm,
       hz,
       color: brightness(palm.x),

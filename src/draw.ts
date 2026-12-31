@@ -5,14 +5,8 @@ import type { Studio } from './studio.ts'
 import { patterns, lanes } from './rhythm.ts'
 import type { Session } from './session.ts'
 
-const paths = [
-  [0, 1, 2, 3, 4],
-  [0, 5, 6, 7, 8],
-  [5, 9, 10, 11, 12],
-  [9, 13, 14, 15, 16],
-  [13, 17, 18, 19, 20],
-  [17, 0],
-]
+import { handPainter } from './hand.ts'
+import { commandBoundary } from './fingers.ts'
 export function fit(w: number, h: number, vw: number, vh: number) {
   const scale = Math.min(w / vw, h / vh)
   return ({ x, y }: Point) => ({
@@ -24,7 +18,7 @@ function palette(canvas: HTMLCanvasElement) {
   const style = getComputedStyle(canvas)
   const token = (key: string) => style.getPropertyValue('--' + key).trim()
   return {
-    pink: token('color-pink-400'),
+    blue: token('playing'),
     ink: token('surface-base-content-strong'),
     page: token('surface-base-fill-page'),
     font:
@@ -45,6 +39,7 @@ export function mountCanvas(
   composer?: Composer,
 ) {
   const c = canvas.getContext('2d')!
+  const paintHand = handPainter(c)
   let colors = palette(canvas),
     w = 0,
     h = 0,
@@ -61,7 +56,7 @@ export function mountCanvas(
     const map = fit(w, h, video.videoWidth || 1, video.videoHeight || 1)
     const p = v ? map(v.palm) : { x: w / 2, y: h / 2 }
     const y = Math.floor(composer ? h / 2 : p.y) + 0.5
-    c.strokeStyle = colors.pink
+    c.strokeStyle = colors.blue
     c.lineWidth = 1
     c.globalAlpha = v || rhythm.mode !== 'idle' ? 1 : 0.55
     c.beginPath()
@@ -82,11 +77,12 @@ export function mountCanvas(
     }
     if (composer) {
       if (!s) return
-      const boundary = map({ x: 0, y: controlZone }).y
+      const numbered = composer.snapshot.method !== 'strike'
+      const boundary = map({ x: 0, y: numbered ? commandBoundary : controlZone }).y
       const controls = composer.controls
       c.strokeStyle = colors.ink
-      c.globalAlpha = 0.15
-      c.setLineDash([3, 6])
+      c.globalAlpha = 0.28
+      c.setLineDash([4, 6])
       c.beginPath()
       c.moveTo(0, boundary)
       c.lineTo(w, boundary)
@@ -96,13 +92,75 @@ export function mountCanvas(
       ;[v, beat].forEach((voice, i) => {
         if (!voice) return
         const pos = map(voice.palm)
+        if (numbered) {
+          const hand = composer.fingers[i],
+            upper = hand.group >= 3,
+            offset = (hand.group % 3) * 4
+          const points = voice.hand.map(map)
+          const active = hand.held
+          if (!upper) {
+            for (const f of active) {
+              const tip = points[8 + 4 * f],
+                target = padCenters[offset + f] ?? tip.x
+              c.save()
+              c.beginPath()
+              c.moveTo(tip.x, tip.y)
+              c.bezierCurveTo(tip.x, tip.y + 60, target, h - 110, target, h - 36)
+              c.lineWidth = 1.5
+              c.strokeStyle = colors.blue
+              c.globalAlpha = 0.7
+              c.stroke()
+              c.restore()
+            }
+          }
+          paintHand(points, colors, w, h, true, active, upper || composer.snapshot.method === 'touch')
+          // Именно центр ладони выбирает область, даже если пальцы уже пересекли пунктир.
+          c.save()
+          c.beginPath()
+          c.arc(pos.x, pos.y, 6, 0, Math.PI * 2)
+          c.lineWidth = 1.5
+          c.strokeStyle = colors.blue
+          c.fillStyle = colors.page
+          c.fill()
+          c.stroke()
+          c.beginPath()
+          c.arc(pos.x, pos.y, 2.5, 0, Math.PI * 2)
+          c.fillStyle = upper || active.length ? colors.ink : colors.blue
+          c.fill()
+          c.restore()
+          if (active.length && !upper && h > 360) {
+            const name = active.map((f) => composer.padName(offset + f)).join(' + ')
+            c.save()
+            c.font = colors.font
+            c.letterSpacing = colors.spacing
+            const width = c.measureText(name).width + 18
+            const left = Math.max(3, Math.min(w - width - 3, pos.x - width / 2))
+            const top = Math.max(
+              54,
+              Math.min(
+                h - 110,
+                points[0].y + Math.hypot(points[5].x - points[17].x, points[5].y - points[17].y) * 0.36 + 6,
+              ),
+            )
+            c.beginPath()
+            c.roundRect(left, top, width, 23, 12)
+            c.fillStyle = colors.blue
+            c.fill()
+            c.fillStyle = colors.page
+            c.textAlign = 'center'
+            c.textBaseline = 'middle'
+            c.fillText(name, left + width / 2, top + 12)
+            c.restore()
+          }
+          return
+        }
         const { pad, tool } = composer.gestures[i]
         const struck = !!composer.snapshot.flashes[pad]
         const label = tool >= 0 ? controls[tool] : pad >= 0 ? composer.padName(pad) : ''
         if (pad >= 0) {
           const target = padCenters[pad] ?? pos.x
           c.lineWidth = 1
-          c.strokeStyle = colors.pink
+          c.strokeStyle = colors.blue
           c.globalAlpha = struck ? 0.95 : 0.42
           c.beginPath()
           c.moveTo(pos.x, pos.y)
@@ -148,7 +206,7 @@ export function mountCanvas(
         for (let i = 0; i < labels.length; i++) {
           const cy = map({ x: 0, y: 0.23 + 0.18 * i }).y
           c.globalAlpha = i === rhythm.lane ? 1 : 0.65
-          textAt(labels[i], x, cy, i === rhythm.lane ? colors.pink : colors.ink)
+          textAt(labels[i], x, cy, i === rhythm.lane ? colors.blue : colors.ink)
         }
         c.globalAlpha = 1
       }
@@ -163,28 +221,12 @@ export function mountCanvas(
     map: (p: Point) => Point,
   ) {
     const points = v.hand.map(map)
+    paintHand(points, colors, w, h, false, audible ? [0] : [], true)
     c.lineWidth = 1.5
-    c.strokeStyle = colors.ink
-    c.globalAlpha = 0.65
-    c.beginPath()
-    for (const path of paths) {
-      const a = points[path[0]]
-      c.moveTo(a.x, a.y)
-      for (const i of path.slice(1)) c.lineTo(points[i].x, points[i].y)
-    }
-    c.stroke()
-    c.globalAlpha = 1
-    points.forEach(({ x, y }, i) => {
-      const tip = i === 4 || i === 8
-      c.fillStyle = tip ? colors.pink : colors.ink
-      c.beginPath()
-      c.arc(x, y, tip ? 3 : 2, 0, 2 * Math.PI)
-      c.fill()
-    })
     const radius = 6 + (audible ? 8 * v.level : 0)
     c.beginPath()
     c.arc(x, y, radius, 0, 2 * Math.PI)
-    c.strokeStyle = c.fillStyle = colors.pink
+    c.strokeStyle = c.fillStyle = colors.blue
     if (audible) c.fill()
     else c.stroke()
     if (caption) label(caption, x, y, radius)

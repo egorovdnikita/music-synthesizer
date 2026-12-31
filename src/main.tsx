@@ -42,6 +42,17 @@ function App() {
   })
   const [s, set] = useState(defaults)
   const [active, toggle] = useState(tools)
+  const method = useSyncExternalStore(composer.subscribe, () => composer.snapshot.method)
+  const [beforeStage, saveStage] = useState<typeof tools | null>(null)
+  const focus = () => {
+    if (beforeStage) {
+      toggle({ ...beforeStage, video: active.video, wave: active.wave })
+      saveStage(null)
+    } else {
+      saveStage(active)
+      toggle({ ...active, guide: false, beats: false, inspector: false })
+    }
+  }
   const [open, popup] = useState(false)
   const session = useRef<Session | null>(null)
   const video = useRef<HTMLVideoElement>(null)
@@ -99,7 +110,7 @@ function App() {
         studio,
         creating ? composer : undefined,
       ),
-    [running, preview, studio, creating, composer, activeAudio],
+    [running, preview, studio, creating, composer, activeAudio, method],
   )
   useEffect(() => {
     function hide() {
@@ -139,11 +150,17 @@ function App() {
   const hint = error
     ? errors[error]
     : creating && phase === 'ready'
-      ? 'Покажи ладонь и ударь вниз над пэдом'
+      ? method === 'strike'
+        ? 'Покажи ладонь и ударь вниз над пэдом'
+        : 'Покажи раскрытую ладонь'
       : creating && phase === 'idle'
         ? 'Играй с камеры или нажимай на пэды'
         : creating && (phase === 'playing' || phase === 'duo')
-          ? 'Сведи большой и указательный пальцы или резко опусти ладонь'
+          ? method === 'strike'
+            ? 'Сведи большой и указательный пальцы или резко опусти ладонь'
+            : method === 'bend'
+              ? 'Согни один из четырёх пальцев'
+              : 'Коснись большим пальцем одного из четырёх'
           : hints[phase]
   const switcher = (
     <Mode
@@ -220,8 +237,22 @@ function App() {
         muted={s.muted}
         mute={mute}
       />
-      <ToolRail active={active} toggle={(k) => toggle({ ...active, [k]: !active[k] })} />
-      <GuidePanel creating={creating} visible={active.guide} status={status} hint={hint} />
+      <ToolRail
+        stage={!!beforeStage}
+        focus={focus}
+        active={active}
+        toggle={(k) => {
+          if (k !== 'video' && k !== 'wave') saveStage(null)
+          toggle({ ...active, [k]: !active[k] })
+        }}
+      />
+      <GuidePanel
+        composer={composer}
+        creating={creating}
+        visible={active.guide}
+        status={status}
+        hint={hint}
+      />
       {active.beats && creating && <Timeline composer={composer} />}
       {active.beats && !creating && (
         <BeatPanel studio={studio} camera={running} togglePreview={togglePreview} />
@@ -255,7 +286,7 @@ function Root() {
     <BoxUIProvider
       target="root"
       theme="dark"
-      accent="monochrome"
+      accent="indigo"
       radius="high"
       font="inter-tight"
       iconStyle="bold"

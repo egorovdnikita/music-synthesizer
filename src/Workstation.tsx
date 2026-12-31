@@ -1,4 +1,5 @@
-import { useState, useEffect, useSyncExternalStore, useRef, type ReactNode } from 'react'
+import { fingers, methodIds, methods } from './fingers'
+import { useId, useState, useEffect, useSyncExternalStore, useRef, type ReactNode } from 'react'
 import { Button } from '@box-ui/react'
 import { Icon } from '@box-ui/icons'
 import { Action, Range, Choice } from './controls'
@@ -50,77 +51,187 @@ export function StudioField({ composer: c, running }: { composer: Composer; runn
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   }, [c])
+  const fingerMode = s.method !== 'strike'
+  const groups = s.groups.split(',')
+  const selected = (group: number) => groups.includes(String(group))
+  const control = (label: string, i: number) => (
+    <button
+      key={i}
+      className="air"
+      type="button"
+      aria-pressed={
+        s.arranging
+          ? undefined
+          : i === 0
+            ? s.armed
+            : i === 1
+              ? s.playing
+              : i >= 6
+                ? undefined
+                : s.lane === i + 2
+      }
+      data-over={tools.includes(String(i))}
+      disabled={c.disabled(i)}
+      onClick={() => c.tool(i)}
+    >
+      {fingerMode && <span className="finger-key caption">{(i % 4) + 1}</span>}
+      {label}
+    </button>
+  )
+  const padButton = (i: number) => {
+    const pad = padEvent(i, s.lane, s.octave, s.song.scale, !!s.clip)
+    const name = c.padName(i)
+    const beat = s.playing ? s.song.bars[s.bar][pad.lane][s.step] : null
+    const playing =
+      beat &&
+      (i < 4 || beat.pitch === pad.pitch || beat.extra?.includes(pad.pitch)) &&
+      !s.song.muted[pad.lane]
+    const key = shortcuts[i].slice(-1)
+    return (
+      <button
+        key={i}
+        type="button"
+        className="air pad"
+        data-hit={!!s.flashes[i]}
+        data-over={hover.includes(String(i))}
+        data-sounding={!!playing}
+        aria-label={'Сыграть · ' + name + (fingerMode ? ', ' + fingers[i % 4].toLowerCase() : '')}
+        title={(fingerMode ? fingers[i % 4] + ' · ' : '') + 'Клавиша ' + key}
+        onPointerDown={(e) => {
+          if (e.button === 0) c.playPad(i)
+        }}
+        onClick={(e) => {
+          if (e.detail === 0) c.playPad(i)
+        }}
+      >
+        {fingerMode && <span className="finger-key caption">{(i % 4) + 1}</span>}
+        <span>{name}</span>
+        {!fingerMode && <small className="caption">{key}</small>}
+      </button>
+    )
+  }
   return (
-    <div className="performance" data-camera={running}>
+    <div className="performance" data-camera={running} data-fingers={fingerMode}>
       <div className="instruments" role="group" aria-label="Управление игрой">
-        {controls.map((label, i) =>
-          !running ? (
-            i >= 2 && i < 6 ? (
+        {!running
+          ? tracks.slice(4).map((label, i) => (
               <Button
-                key={i}
-                size="xs"
+                key={label}
                 family="neutral"
-                appearance={s.lane === i + 2 ? 'soft' : 'ghost'}
-                aria-pressed={s.lane === i + 2}
-                onClick={() => c.tool(i)}
+                size="xs"
+                appearance={s.lane === i + 4 ? 'soft' : 'ghost'}
+                aria-pressed={s.lane === i + 4}
+                onClick={() => c.tool(i + 2)}
               >
                 {label}
               </Button>
-            ) : null
-          ) : (
-            <button
-              key={i}
-              className="air"
-              type="button"
-              aria-pressed={
-                s.arranging
-                  ? undefined
-                  : i === 0
-                    ? s.armed
-                    : i === 1
-                      ? s.playing
-                      : i >= 6
-                        ? undefined
-                        : s.lane === i + 2
-              }
-              data-over={tools.includes(String(i))}
-              disabled={c.disabled(i)}
-              onClick={() => c.tool(i)}
-            >
-              {label}
-            </button>
-          ),
-        )}
+            ))
+          : fingerMode
+            ? [0, 1].map((part) => (
+                <div className="command-group" key={part} data-selected={selected(part + 3)}>
+                  {controls.slice(part * 4, part * 4 + 4).map((label, i) => control(label, i + part * 4))}
+                </div>
+              ))
+            : controls.map(control)}
       </div>
       <div className="pads" role="group" aria-label="Пэды для живой игры">
-        {Array.from({ length: 12 }, (_, i) => {
-          const pad = padEvent(i, s.lane, s.octave, s.song.scale, !!s.clip)
-          const name = c.padName(i)
-          const beat = s.playing ? s.song.bars[s.bar][pad.lane][s.step] : null
-          const playing = beat && (i < 4 || beat.pitch === pad.pitch) && !s.song.muted[pad.lane]
-          return (
-            <button
-              key={i}
-              type="button"
-              className="air pad"
-              data-hit={!!s.flashes[i]}
-              data-over={hover.includes(String(i))}
-              data-sounding={!!playing}
-              aria-label={'Сыграть · ' + name}
-              onPointerDown={(e) => {
-                if (e.button === 0) c.playPad(i)
-              }}
-              onClick={(e) => {
-                if (e.detail === 0) c.playPad(i)
-              }}
-            >
-              <span>{name}</span>
-              <small className="caption">{shortcuts[i].slice(-1)}</small>
-            </button>
-          )
-        })}
+        {fingerMode
+          ? [0, 1, 2].map((group) => (
+              <div className="pad-group" key={group} data-selected={selected(group)}>
+                <div className="group-label caption">
+                  <span>
+                    {group === 0 ? 'Ударные' : tracks[s.lane] + (group === 1 ? ' · 1–4' : ' · 5–8')}
+                  </span>
+                </div>
+                <div className="pad-row">{Array.from({ length: 4 }, (_, i) => padButton(group * 4 + i))}</div>
+              </div>
+            ))
+          : Array.from({ length: 12 }, (_, i) => padButton(i))}
       </div>
     </div>
+  )
+}
+
+export function FingerGuide({ composer: c }: { composer: Composer }) {
+  const s = useScore(c)
+  const groups = s.groups.split(',')
+  const id = useId()
+  return (
+    <>
+      <h3 className="guide-title" id={id}>
+        Способ игры
+      </h3>
+      <div className="choice playing-method" role="radiogroup" aria-labelledby={id}>
+        {methodIds.map((m, i) => (
+          <label key={m}>
+            <input type="radio" name={id} checked={s.method === m} onChange={() => c.method(m)} />
+            <span>{methods[i]}</span>
+          </label>
+        ))}
+      </div>
+      <div className="gesture-instruction">
+        {s.method === 'touch'
+          ? 'Коснись большим пальцем одного из четырёх. Разведи пальцы для повтора.'
+          : s.method === 'bend'
+            ? 'Согни палец к ладони и выпрями. Можно сгибать несколько сразу.'
+            : 'Наведи ладонь на пэд и резко опусти её или сведи большой и указательный пальцы.'}
+      </div>
+      {s.method !== 'strike' && (
+        <>
+          <div className="finger-map">
+            <div className="finger-line caption muted">
+              <span>Палец</span>
+              <span>Слева</span>
+              <span>Центр</span>
+              <span>Справа</span>
+            </div>
+            {fingers.map((f, i) => (
+              <div className="finger-line" key={f}>
+                <span>
+                  <span className="finger-key caption">{i + 1}</span>
+                  {f}
+                </span>
+                {[0, 1, 2].map((g) => {
+                  const pad = i + 4 * g
+                  return (
+                    <button
+                      key={g}
+                      className="map-key caption"
+                      aria-label={f + ' · ' + c.padName(pad)}
+                      data-selected={groups.includes(String(g))}
+                      data-hit={!!s.flashes[pad] || s.hover.split(',').includes(String(pad))}
+                      onClick={() => c.playPad(pad)}
+                    >
+                      {c.padName(pad)}
+                    </button>
+                  )
+                })}
+              </div>
+            ))}
+          </div>
+          <div className="row">
+            <Icon name="arrow-right" size="3xs" iconStyle="linear" />
+            Сдвигай ладонь для смены группы
+          </div>
+        </>
+      )}
+      <h3 className="guide-title">Запись и инструменты</h3>
+      <div className="row">
+        <Icon name="arrow-up" iconStyle="linear" size="3xs" />
+        {s.method === 'strike'
+          ? 'Сведи пальцы над кнопкой вверху'
+          : 'Подними точку на ладони выше пунктира. Выбери сторону и коснись пальца с номером команды'}
+      </div>
+      <div className="row">
+        <Icon name="record-circle" size="3xs" />
+        {s.method === 'strike'
+          ? 'Включи «Запись». Первый звук начнёт такт'
+          : 'Запись — большой и указательный вверху слева'}
+      </div>
+      <div className="row extra-guide">
+        <Icon name="music-notes" size="3xs" />В «Тактах» можно менять темп и добавлять такты
+      </div>
+    </>
   )
 }
 
@@ -292,7 +403,7 @@ export function StudioInspector({
   )
 }
 
-type Editor = { lane: number; step: number; left: number; top: number }
+type Editor = { lane: number; step: number; left: number; top: number; multiple: boolean }
 export function Timeline({ composer: c }: { composer: Composer }) {
   const s = useScore(c)
   const [editing, edit] = useState<Editor | null>(null)
@@ -301,6 +412,12 @@ export function Timeline({ composer: c }: { composer: Composer }) {
   const { bars } = s.song,
     bar = bars[s.bar]
   const close = () => edit(null)
+  const finish = () => {
+    if (editing) cells.current[editing.lane * 16 + editing.step]?.focus()
+    close()
+  }
+  const selected = editing ? bar[editing.lane][editing.step] : null
+  const pitches = selected ? [selected.pitch, ...(selected.extra ?? [])] : []
   useEffect(() => {
     if (!editing) return
     const outside = (e: Event) => {
@@ -470,7 +587,11 @@ export function Timeline({ composer: c }: { composer: Composer }) {
             </button>
             {row.map((hit, j) => {
               const id = i * 16 + j
-              const label = i >= 4 && hit ? caption(s.song, i, hit.pitch, !!s.clip) : ''
+              const labels =
+                i >= 4 && hit
+                  ? [hit.pitch, ...(hit.extra ?? [])].map((p) => caption(s.song, i, p, !!s.clip))
+                  : []
+              const label = labels.length > 1 ? labels.length + '×' : (labels[0] ?? '')
               return (
                 <button
                   key={j}
@@ -481,7 +602,8 @@ export function Timeline({ composer: c }: { composer: Composer }) {
                   tabIndex={id === focus ? 0 : -1}
                   data-step={id}
                   data-current={s.step === j}
-                  aria-label={track(i) + ', шаг ' + (j + 1) + (label ? ', ' + label : '')}
+                  title={labels.length > 1 ? labels.join(' + ') : undefined}
+                  aria-label={track(i) + ', шаг ' + (j + 1) + (label ? ', ' + labels.join(' + ') : '')}
                   aria-pressed={!!hit}
                   onFocus={() => select(id)}
                   onClick={(e) => {
@@ -492,6 +614,7 @@ export function Timeline({ composer: c }: { composer: Composer }) {
                       edit({
                         lane: i,
                         step: j,
+                        multiple: !!hit?.extra?.length,
                         left: Math.min(innerWidth - 380, Math.max(12, rect.left - 155)),
                         top: rect.top - 10,
                       })
@@ -522,7 +645,7 @@ export function Timeline({ composer: c }: { composer: Composer }) {
               appearance="ghost"
               onClick={() => {
                 c.cell(editing.lane, editing.step, null)
-                close()
+                finish()
               }}
             >
               Убрать
@@ -538,12 +661,13 @@ export function Timeline({ composer: c }: { composer: Composer }) {
                   <Button
                     size="xs"
                     key={pad}
-                    family="neutral"
-                    appearance={bar[editing.lane][editing.step]?.pitch === pitch ? 'solid' : 'soft'}
+                    family={pitches.includes(pitch) ? 'accent' : 'neutral'}
+                    appearance={pitches.includes(pitch) ? 'solid' : 'soft'}
+                    aria-pressed={pitches.includes(pitch)}
+                    disabled={editing.multiple && pitches.length === 8 && !pitches.includes(pitch)}
                     onClick={() => {
-                      c.cell(editing.lane, editing.step, pitch)
-                      close()
-                      cells.current[editing.lane * 16 + editing.step]?.focus()
+                      c.cell(editing.lane, editing.step, pitch, editing.multiple)
+                      if (!editing.multiple) finish()
                     }}
                   >
                     {c.padName(pad, editing.lane)}
@@ -551,6 +675,19 @@ export function Timeline({ composer: c }: { composer: Composer }) {
                 )
               },
             )}
+          </div>
+          <div className="subhead">
+            <label className="tick">
+              <input
+                type="checkbox"
+                checked={editing.multiple}
+                onChange={(e) => edit({ ...editing, multiple: e.target.checked })}
+              />
+              Несколько нот
+            </label>
+            <Button size="xs" family="neutral" appearance="soft" onClick={finish}>
+              Готово
+            </Button>
           </div>
         </div>
       )}

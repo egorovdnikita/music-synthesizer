@@ -1,8 +1,10 @@
+import { FingerGesture, methodIds, type PlayMethod } from './fingers.ts'
 import { Synth } from './audio.ts'
 import { defaults, type Voice, type Settings } from './gesture.ts'
 import { Clock, type Step } from './rhythm.ts'
 import {
   caption,
+  combinePitch,
   emptyBar,
   freshSong,
   padEvent,
@@ -25,7 +27,17 @@ function loadSong() {
   } catch {}
   return freshSong()
 }
+function loadMethod(): PlayMethod {
+  try {
+    const method = localStorage.getItem('efir.gesture') as PlayMethod
+    if (methodIds.includes(method)) return method
+  } catch {}
+  return 'touch'
+}
 type Snapshot = {
+  method: PlayMethod
+  groups: string
+  feedback: string
   arranging: boolean
   song: Song
   bar: number
@@ -48,6 +60,9 @@ type Snapshot = {
 export const occupied = (bar: Bar) => bar.some((row) => row.some(Boolean))
 export class Composer {
   private state: Snapshot = {
+    method: loadMethod(),
+    groups: '',
+    feedback: '',
     arranging: false,
     song: loadSong(),
     bar: 0,
@@ -82,6 +97,8 @@ export class Composer {
   private nextBar = 0
   private saveTimer?: number
   private hands = false
+  readonly fingers = [new FingerGesture(), new FingerGesture()]
+  private captured = new WeakMap<Step, Map<number, Hit>>()
   readonly gestures = [new Strike(), new Strike()]
   get analyser() {
     return this.manual?.analyser
@@ -217,8 +234,10 @@ export class Composer {
     const updated = before.with(lane, before[lane].with(step, hit))
     this.edit({ ...song, bars: song.bars.with(bar, updated) })
   }
-  cell(lane: number, step: number, pitch: number | null) {
-    const hit = pitch === null ? null : { pitch, velocity: 0.91 }
+  cell(lane: number, step: number, pitch: number | null, multiple = false) {
+    const before = this.state.song.bars[this.state.bar][lane][step]
+    const hit =
+      pitch === null ? null : multiple ? combinePitch(before, pitch, 0.91, true) : { pitch, velocity: 0.91 }
     this.put(this.state.bar, lane, step, hit)
     if (hit) this.sound(lane, hit)
   }
@@ -283,7 +302,13 @@ export class Composer {
     if (this.clock && this.state.armed) {
       const next = this.clock.nearest(this.sampler!.context.currentTime - latency / 1000)
       const bar = this.bars.get(next) ?? this.nextBar
-      this.put(bar, lane, next.index, hit)
+      // Одновременные ноты разных пальцев остаются в одной ячейке.
+      const recorded = this.captured.get(next) ?? new Map<number, Hit>()
+      const first = recorded.get(lane)
+      const event = first && lane >= 4 ? combinePitch(first, pitch, velocity)! : hit
+      recorded.set(lane, event)
+      this.captured.set(next, recorded)
+      this.put(bar, lane, next.index, event)
       if (next === this.clock.next) {
         const heard = this.monitored.get(next) ?? new Set<number>()
         this.monitored.set(next, heard.add(lane))
@@ -327,23 +352,75 @@ export class Composer {
     else if (index === 6) this.undo()
     else this.set({ lane: index + 2 })
   }
+  method(method: PlayMethod) {
+    if (method === this.state.method) return
+    this.resetHands()
+    this.patch({ method })
+    try {
+      localStorage.setItem('efir.gesture', method)
+    } catch {}
+  }
+  private resetHands() {
+    this.gestures.forEach((g) => g.reset())
+    this.fingers.forEach((g) => g.reset())
+    this.patch({ hover: '', tools: '', groups: '', feedback: '' })
+  }
   update(voices: (Voice | null)[], time: number) {
     this.hands = true
     this.gain()
+    const { method } = this.state
+    const latency = Math.max(0, performance.now() - time)
+    const pads: number[] = [],
+      tools: number[] = [],
+      groups: number[] = [],
+      played: string[] = []
+    const commands = new Set<number>()
     voices.forEach((v, i) => {
-      const gesture = this.gestures[i]
+      const gesture = this.gestures[i],
+        hand = this.fingers[i]
       if (!v) {
         gesture.reset()
+        hand.reset()
         return
       }
-      const action = gesture.move(1 - v.palm.x, v.palm.y, v.open, time)
-      if (action?.tool !== undefined) this.tool(action.tool)
-      if (action?.pad !== undefined)
-        this.playPad(action.pad, action.velocity, Math.max(0, performance.now() - time))
+      if (method === 'strike') {
+        const action = gesture.move(1 - v.palm.x, v.palm.y, v.open, time)
+        if (action?.tool !== undefined) commands.add(action.tool)
+        if (action?.pad !== undefined) {
+          this.playPad(action.pad, action.velocity, latency)
+          played.push(this.padName(action.pad))
+        }
+        if (gesture.pad >= 0) pads.push(gesture.pad)
+        if (gesture.tool >= 0) tools.push(gesture.tool)
+        return
+      }
+      if (!v.fingers) return
+      const hits = hand.move(1 - v.palm.x, v.palm.y, v.fingers, time, method)
+      groups.push(hand.group)
+      const toolbar = hand.group >= 3,
+        offset = (hand.group % 3) * 4
+      for (const n of hand.held) (toolbar ? tools : pads).push(offset + n)
+      for (const n of hits) {
+        if (toolbar) {
+          commands.add(offset + n)
+          continue
+        }
+        this.playPad(offset + n, 0.94, latency)
+        played.push(this.padName(offset + n))
+      }
     })
+    if (commands.size === 1) {
+      const index = [...commands][0]
+      if (!this.disabled(index)) {
+        played.push(this.controls[index])
+        this.tool(index)
+      }
+    }
     this.patch({
-      hover: this.gestures.map((g) => g.pad).join(','),
-      tools: this.gestures.map((g) => g.tool).join(','),
+      hover: pads.join(','),
+      tools: tools.join(','),
+      groups: groups.join(','),
+      feedback: played.length ? played.join(' · ') : this.state.feedback,
     })
   }
   private schedule = (step: Step) => {
@@ -398,9 +475,8 @@ export class Composer {
   lost() {
     if (!this.hands) return
     this.hands = false
-    this.gestures.forEach((g) => g.reset())
+    this.resetHands()
     this.pause()
-    this.patch({ hover: '', tools: '' })
   }
   stop() {
     this.lost()

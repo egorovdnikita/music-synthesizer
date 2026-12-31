@@ -25,6 +25,11 @@ export class Sampler {
   }
   strike(song: Song, lane: number, hit: Hit, when: number) {
     if (song.muted[lane]) return
+    if (hit.extra?.length) {
+      const velocity = hit.velocity / Math.sqrt(1 + hit.extra.length)
+      for (const pitch of [hit.pitch, ...hit.extra]) this.strike(song, lane, { pitch, velocity }, when)
+      return
+    }
     const ctx = this.context,
       data = this.bank.get(song, lane, hit.pitch)
     let buffer = this.cache.get(data)
