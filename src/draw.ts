@@ -1,4 +1,6 @@
 import { clamp, note, type Point, type Voice } from './gesture.ts'
+import type { Studio } from './studio.ts'
+import { patterns, lanes } from './rhythm.ts'
 import type { Session } from './session.ts'
 
 const paths = [
@@ -37,6 +39,7 @@ export function mountCanvas(
   video: HTMLVideoElement,
   session: () => Session | null,
   options: () => { wave: boolean; silent: boolean },
+  studio: Studio,
 ) {
   const c = canvas.getContext('2d')!
   let colors = palette(canvas),
@@ -46,7 +49,9 @@ export function mountCanvas(
   const samples = new Float32Array(1024)
   function draw() {
     const s = session(),
-      v = s?.voice
+      v = s?.voice,
+      beat = s?.beat,
+      rhythm = studio.snapshot
     const { wave, silent } = options()
     c.clearRect(0, 0, w, h)
     const map = fit(w, h, video.videoWidth || 1, video.videoHeight || 1)
@@ -54,16 +59,16 @@ export function mountCanvas(
     const y = Math.floor(p.y) + 0.5
     c.strokeStyle = colors.pink
     c.lineWidth = 1
-    c.globalAlpha = v ? 1 : 0.55
+    c.globalAlpha = v || rhythm.mode !== 'idle' ? 1 : 0.55
     c.beginPath()
     c.moveTo(0, y)
     c.lineTo(w, y)
     c.stroke()
     c.globalAlpha = 1
-    if (!s || !v) return
-    const audible = !silent && v.level > 0
-    if (wave && audible) {
-      s.analyser.getFloatTimeDomainData(samples)
+    const audible = !silent && !!v?.level
+    const analyser = s?.analyser ?? studio.analyser
+    if (wave && analyser && !silent && (audible || rhythm.mode !== 'idle')) {
+      analyser.getFloatTimeDomainData(samples)
       let peak = 0.18
       for (const sample of samples) peak = Math.max(peak, Math.abs(sample))
       c.beginPath()
@@ -71,6 +76,54 @@ export function mountCanvas(
         c.lineTo((i * w) / (samples.length - 1), y + (18 * samples[i]) / peak)
       c.stroke()
     }
+    if (v)
+      drawHand(
+        v,
+        p.x,
+        y,
+        audible,
+        audible
+          ? (beat ? 'Мелодия · ' : '') + note(v.hz) + ' · ' + Math.round(v.hz) + ' Гц'
+          : beat
+            ? 'Мелодия'
+            : '',
+        map,
+      )
+    if (beat) {
+      const pos = map(beat.palm)
+      const edit = studio.lastEdit
+      const message = !rhythm.enabled
+        ? 'Бит выключен'
+        : rhythm.choosing
+          ? patterns[rhythm.lane].name + ' · ' + rhythm.chosenTempo + ' BPM'
+          : rhythm.queued !== null
+            ? 'Дальше · ' + patterns[rhythm.queued].name
+            : rhythm.mode === 'idle'
+              ? 'Разведи пальцы'
+              : edit?.lane === rhythm.lane && performance.now() < edit.until
+                ? lanes[rhythm.lane] + ' · ' + edit.text
+                : 'Бит · ' + lanes[rhythm.lane]
+      drawHand(beat, pos.x, pos.y, !silent && rhythm.mode === 'hand' && !!rhythm.level, message, map)
+      if (rhythm.choosing) {
+        const labels = patterns.map((p) => p.name)
+        const x = pos.x > w / 2 ? 12 : w - 94
+        for (let i = 0; i < labels.length; i++) {
+          const cy = map({ x: 0, y: 0.23 + 0.18 * i }).y
+          c.globalAlpha = i === rhythm.lane ? 1 : 0.65
+          textAt(labels[i], x, cy, i === rhythm.lane ? colors.pink : colors.ink)
+        }
+        c.globalAlpha = 1
+      }
+    }
+  }
+  function drawHand(
+    v: Voice,
+    x: number,
+    y: number,
+    audible: boolean,
+    caption: string,
+    map: (p: Point) => Point,
+  ) {
     const points = v.hand.map(map)
     c.lineWidth = 1.5
     c.strokeStyle = colors.ink
@@ -92,28 +145,33 @@ export function mountCanvas(
     })
     const radius = 6 + (audible ? 8 * v.level : 0)
     c.beginPath()
-    c.arc(p.x, y, radius, 0, 2 * Math.PI)
+    c.arc(x, y, radius, 0, 2 * Math.PI)
     c.strokeStyle = c.fillStyle = colors.pink
     if (audible) c.fill()
     else c.stroke()
-    if (audible) label(v, p.x, y, radius)
+    if (caption) label(caption, x, y, radius)
   }
-  function label(v: Voice, x: number, y: number, r: number) {
+  function label(text: string, x: number, y: number, r: number) {
     c.font = colors.font
     c.letterSpacing = colors.spacing
-    const text = note(v.hz) + ' · ' + Math.round(v.hz) + ' Гц'
+
     const width = c.measureText(text).width
     const left = Math.max(
       6,
       Math.min(w - width - 6, x + width + r + 18 > w ? x - r - width - 10 : x + r + 10),
     )
     const top = y < 44 ? y + 36 : y - 28
+    textAt(text, left, top, colors.ink)
+  }
+  function textAt(text: string, left: number, top: number, color: string) {
+    c.font = colors.font
+    c.letterSpacing = colors.spacing
     c.fillStyle = colors.page
     c.lineWidth = 4
     c.strokeStyle = colors.page
     c.lineJoin = 'round'
     c.strokeText(text, left, top)
-    c.fillStyle = colors.ink
+    c.fillStyle = color
     c.fillText(text, left, top)
   }
   function resize() {
@@ -138,7 +196,7 @@ export function mountCanvas(
     id = requestAnimationFrame(tick)
   }
   resize()
-  if (session()) tick()
+  if (session() || studio.previewing) tick()
   window.addEventListener('resize', resize)
   return () => {
     cancelAnimationFrame(id)

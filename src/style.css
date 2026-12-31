@@ -385,13 +385,14 @@ h3 {
 }
 .playfield {
   position: absolute;
-  left: calc(var(--rail-left) + var(--rail) + var(--edge));
+  left: var(--field-left);
   right: var(--end);
   top: var(--top);
-  bottom: 86px;
+  bottom: var(--field-bottom);
   transition:
     left var(--motion),
-    right var(--motion);
+    right var(--motion),
+    bottom var(--motion);
 }
 canvas,
 video {
@@ -434,5 +435,245 @@ video.visible {
 @media (prefers-reduced-motion: reduce) {
   :root {
     --motion: 0s;
+  }
+}
+
+/* Секвенсор живёт в собственной строке холста. */
+main {
+  --field-left: calc(var(--rail-left) + var(--rail) + var(--edge));
+  --field-bottom: 86px;
+  --beat-height: 210px;
+}
+
+[data-beats='true'] .playfield {
+  bottom: calc(var(--field-bottom) + var(--beat-height) + var(--edge));
+}
+.guide-title {
+  padding-inline: var(--spacing-3xs);
+  margin: var(--spacing-4xs) 0 var(--spacing-3xs);
+}
+.guide-title:not(:first-child) {
+  margin-top: var(--spacing-2xs);
+  padding-top: var(--spacing-xs);
+  border-top: 1px solid var(--line);
+}
+.beat-settings .range + .range {
+  margin-top: var(--spacing-3xs);
+}
+.beat-settings .range {
+  gap: var(--spacing-4xs);
+}
+.beat-settings h3 {
+  margin-bottom: var(--spacing-3xs);
+}
+.beat-settings + section {
+  padding-block: var(--spacing-2xs);
+}
+.beats {
+  left: var(--field-left);
+  right: var(--end);
+  bottom: var(--field-bottom);
+  height: var(--beat-height);
+  transition:
+    left var(--motion),
+    right var(--motion);
+  padding: var(--spacing-2xs) var(--spacing-xs) var(--spacing-xs);
+  display: grid;
+  grid-template-rows: var(--size-m) var(--size-24) 1fr;
+  gap: var(--spacing-4xs);
+  container-type: inline-size;
+}
+.beat-head,
+.beat-actions,
+.patterns {
+  display: flex;
+  align-items: center;
+}
+.beat-head {
+  gap: var(--spacing-2xs);
+}
+.beat-actions {
+  margin-left: auto;
+  gap: var(--spacing-4xs);
+}
+.tempo,
+.beat-message {
+  color: var(--muted);
+  white-space: nowrap;
+}
+.patterns {
+  gap: var(--spacing-min);
+  margin-left: var(--spacing-3xs);
+}
+.pattern {
+  position: relative;
+}
+.pattern[data-pending='true']::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 40%;
+  right: 40%;
+  height: var(--spacing-min);
+  background: var(--color-pink-400);
+}
+.beat-message {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.steps {
+  display: grid;
+  gap: var(--spacing-4xs);
+  grid-template-rows: repeat(4, 1fr);
+}
+.beat-row {
+  --lane-width: 112px;
+  --group: repeat(4, minmax(0, 1fr));
+  display: grid;
+  grid-template-columns: var(--lane-width) var(--group) var(--spacing-min) var(--group) var(
+      --spacing-min
+    ) var(--group) var(--spacing-min) var(--group);
+  gap: var(--spacing-4xs);
+}
+.beat-row > :nth-child(6) {
+  grid-column: 7;
+}
+.beat-row > :nth-child(10) {
+  grid-column: 12;
+}
+.beat-row > :nth-child(14) {
+  grid-column: 17;
+}
+.beat-ruler {
+  color: var(--muted);
+  text-align: center;
+  align-items: center;
+}
+.beat-ruler > span:first-child {
+  text-align: left;
+  padding-left: var(--spacing-3xs);
+}
+.beat-ruler > span:not(:first-child) {
+  position: relative;
+}
+.beat-ruler > span[data-cursor='true'] {
+  color: var(--color-pink-400);
+}
+.beat-ruler > span[data-cursor='true']:empty:after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: var(--size-6);
+  height: var(--size-6);
+  border-radius: var(--rounding-full);
+  background: var(--color-pink-400);
+}
+.step,
+.lane {
+  font: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+  padding: 0;
+  border: none;
+  color: inherit;
+  min-width: 0;
+  border-radius: var(--rounding-xs);
+}
+.lane {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3xs);
+  padding-left: var(--spacing-3xs);
+  background: none;
+}
+.lane svg {
+  color: var(--muted);
+}
+.step {
+  background: var(--layer);
+}
+.step[aria-pressed='true'] {
+  background: var(--ink);
+}
+.lane:hover {
+  background: var(--layer);
+}
+.step:hover {
+  outline: 1px solid var(--muted);
+}
+.step:active {
+  background: var(--subtle);
+}
+.step:focus-visible,
+.lane:focus-visible {
+  outline: 2px solid var(--accent-border-default);
+  outline-offset: 1px;
+}
+.beat-row[data-muted='true'] .lane,
+.beat-row[data-muted='true'] .step {
+  opacity: 0.42;
+}
+.beat-row[data-lane='true'] .lane,
+.beat-row[data-lane='true'] svg {
+  color: var(--color-pink-400);
+}
+.step[data-current='true'] {
+  outline: 1px solid var(--color-pink-400);
+  outline-offset: -1px;
+}
+.step[aria-pressed='true'][data-current='true'] {
+  background: var(--color-pink-400);
+}
+@container (width < 765px) {
+  .beat-head {
+    gap: var(--spacing-4xs);
+  }
+  .beat-head strong,
+  .beat-message {
+    display: none;
+  }
+  .patterns {
+    margin-left: 0;
+  }
+  .beat-actions {
+    gap: 0;
+  }
+}
+@container (width < 586px) {
+  .beat-row {
+    --lane-width: 82px;
+    gap: var(--spacing-min);
+  }
+  .lane {
+    font-size: var(--type-caption-l-font-size);
+    padding-left: 0;
+    gap: var(--spacing-4xs);
+  }
+  .tempo {
+    font-size: var(--type-caption-l-font-size);
+  }
+  .beat-actions .tip {
+    left: auto;
+    right: 0;
+    transform: none;
+  }
+  .step {
+    border-radius: var(--rounding-2xs);
+  }
+}
+@container (width < 470px) {
+  .tempo,
+  .beat-actions {
+    display: none;
+  }
+}
+@media (height<690px) {
+  main {
+    --beat-height: 180px;
+  }
+  .beats {
+    padding-block: var(--spacing-3xs);
   }
 }

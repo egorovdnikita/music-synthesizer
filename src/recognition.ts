@@ -1,4 +1,4 @@
-import type { Hand } from './gesture.ts'
+import type { Candidate } from './duo.ts'
 
 // В Chrome процессор отдаёт последний кадр дорожки. Промежуточные кадры отбрасываются.
 declare const MediaStreamTrackProcessor: new (options: {
@@ -18,7 +18,7 @@ export class Recognition {
   constructor(
     video: HTMLVideoElement,
     ready: () => void,
-    update: (hands: Hand[], w: number, h: number, time: number) => void,
+    update: (hands: Candidate[], w: number, h: number, time: number) => void,
     fail: () => void,
   ) {
     this.timer = window.setTimeout(fail, 20000)

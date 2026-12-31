@@ -16,6 +16,7 @@ export class Synth {
   private playing = false
   private last = -Infinity
   analyser = this.context.createAnalyser()
+  readonly mix = this.context.createDynamicsCompressor()
   private tones = [1, 2, 3].map(() => {
     const osc = this.context.createOscillator()
     const gain = this.context.createGain()
@@ -29,7 +30,7 @@ export class Synth {
     this.filter.Q.value = -3
     for (const node of [this.master, this.envelope, this.wet])
       node.gain.setValueAtTime(0, this.context.currentTime)
-    const limiter = this.context.createDynamicsCompressor()
+    const limiter = this.mix
     limiter.threshold.value = -4
     limiter.ratio.value = 18
     limiter.knee.value = 2

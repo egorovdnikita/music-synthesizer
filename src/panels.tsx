@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
+import { BeatSettings } from './BeatPanel'
+import type { Studio } from './studio'
 import { Button } from '@box-ui/react'
 import { Icon, type IconName } from '@box-ui/icons'
 import { Action, Choice, Range, Tabs } from './controls'
@@ -13,7 +15,9 @@ export const hints = {
   closed: 'Разведи пальцы для звука',
   quiet: 'Звук выключен',
   resting: 'Разведи пальцы для звука',
-  playing: 'Сведи пальцы, чтобы выключить звук',
+  playing: 'Покажи вторую ладонь, чтобы добавить бит',
+  duo: 'Разведи пальцы второй руки в ритм. Удар повторится в следующем такте',
+  rhythm: 'Верни первую руку для мелодии',
   lost: '',
   return: 'Верни руку в кадр',
   narrow: 'Поверни ладонь к камере',
@@ -112,11 +116,12 @@ export function TransportBar({
     </div>
   )
 }
-export const tools = { guide: true, video: false, wave: true, inspector: true }
+export const tools = { guide: true, video: false, wave: true, beats: true, inspector: true }
 const actions: [keyof typeof tools, IconName, string][] = [
   ['guide', 'question-circle', 'Как играть'],
   ['video', 'videocamera', 'Показать видео'],
   ['wave', 'soundwave', 'Осциллограмма'],
+  ['beats', 'music-library', 'Секвенсор бита'],
   ['inspector', 'tuning-2', 'Параметры'],
 ]
 export function ToolRail({
@@ -137,7 +142,7 @@ export function ToolRail({
 const gestures: [IconName, string][] = [
   ['arrow-up', 'Выше рука — выше нота'],
   ['arrow-right', 'Правее — ярче тембр'],
-  ['volume-cross', 'Сведи пальцы — тишина'],
+  ['volume-cross', 'Сведи пальцы, чтобы убрать ноту'],
 ]
 const commands = [
   ['Выключить или вернуть звук', 'Пробел'],
@@ -148,27 +153,58 @@ const commands = [
 ]
 export function GuidePanel({ visible, status, hint }: { visible: boolean; status: Status; hint: string }) {
   const [tab, setTab] = useState(0)
-  const hand = ['closed', 'quiet', 'playing', 'resting'].includes(status.phase)
-    ? 'Рука в кадре'
-    : status.phase === 'narrow'
-      ? 'Ладонь не видна целиком'
-      : 'Руки нет в кадре'
+  const hand =
+    status.phase === 'duo'
+      ? 'Две руки в кадре'
+      : status.phase === 'rhythm'
+        ? 'Рука бита в кадре'
+        : ['closed', 'quiet', 'playing', 'resting'].includes(status.phase)
+          ? 'Рука в кадре'
+          : status.phase === 'narrow'
+            ? 'Ладонь не видна целиком'
+            : 'Руки нет в кадре'
   return (
     <aside className="panel guide" inert={!visible} aria-label="Как играть">
       <Tabs labels={['Жесты', 'Управление']} index={tab} select={setTab}>
-        {!tab
-          ? gestures.map(([icon, label]) => (
+        {!tab ? (
+          <>
+            <h3 className="guide-title">Первая рука · Мелодия</h3>
+            {gestures.map(([icon, label]) => (
               <div className="row" key={icon}>
                 <Icon name={icon} size="3xs" iconStyle={icon === 'volume-cross' ? 'bold' : 'linear'} />
                 {label}
               </div>
-            ))
-          : commands.map(([label, key]) => (
-              <div className="row" key={label}>
-                {label}
-                <kbd className="caption">{key}</kbd>
-              </div>
             ))}
+            <h3 className="guide-title">Вторая рука · Бит</h3>
+            <div className="row">
+              <Icon name="play" size="3xs" />
+              Раскрой ладонь для бита
+            </div>
+            <div className="row">
+              <Icon name="slider-vertical" size="3xs" />
+              Выбери инструмент по высоте
+            </div>
+            <div className="row">
+              <Icon name="pulse" size="3xs" />
+              Быстро сведи и разведи пальцы, чтобы добавить или убрать удар
+            </div>
+            <div className="row">
+              <Icon name="music-library" size="3xs" />
+              Удерживай щипок. По вертикали — ритм, по горизонтали — темп
+            </div>
+            <div className="row">
+              <Icon name="pause" size="3xs" />
+              Убери вторую руку для паузы
+            </div>
+          </>
+        ) : (
+          commands.map(([label, key]) => (
+            <div className="row" key={label}>
+              {label}
+              <kbd className="caption">{key}</kbd>
+            </div>
+          ))
+        )}
       </Tabs>
       <div className="guide-note">
         <div className="caption">{hand}</div>
@@ -202,6 +238,7 @@ function Readout({ session }: { session: RefObject<Session | null> }) {
   )
 }
 export function Inspector({
+  studio,
   visible,
   session,
   settings: s,
@@ -210,6 +247,7 @@ export function Inspector({
 }: {
   visible: boolean
   session: RefObject<Session | null>
+  studio: Studio
   settings: Settings
   edit: Edit
   running: boolean
@@ -248,6 +286,7 @@ export function Inspector({
           change={(smoothing) => edit({ smoothing })}
         />
       </section>
+      <BeatSettings studio={studio} />
       <section>
         <Button
           size="s"
@@ -255,7 +294,10 @@ export function Inspector({
           family="neutral"
           appearance="soft"
           startIcon={<Icon name="restart" iconStyle="linear" />}
-          onClick={() => edit({ ...defaults, muted: s.muted })}
+          onClick={() => {
+            studio.reset()
+            edit({ ...defaults, muted: s.muted })
+          }}
         >
           Сбросить настройки
         </Button>

@@ -1,6 +1,8 @@
 import { Synth } from './audio.ts'
 import { cameraError, capture, release, type Failure } from './camera.ts'
-import { Tracker, stale, type Settings, type Voice, type Hand } from './gesture.ts'
+import { stale, type Settings, type Voice } from './gesture.ts'
+import { DuoTracker, type Candidate } from './duo.ts'
+import type { Studio } from './studio.ts'
 import { Recognition } from './recognition.ts'
 
 export type Phase =
@@ -12,6 +14,8 @@ export type Phase =
   | 'quiet'
   | 'resting'
   | 'playing'
+  | 'duo'
+  | 'rhythm'
   | 'lost'
   | 'return'
   | 'narrow'
@@ -20,7 +24,9 @@ export class Session {
   private controller = new AbortController()
   private stream?: MediaStream
   private recognition?: Recognition
-  private tracker = new Tracker()
+  private tracker = new DuoTracker()
+  readonly studio: Studio
+  beat: Voice | null = null
   private phase: Phase = 'permission'
   private played = false
   private found = false
@@ -36,13 +42,15 @@ export class Session {
   get analyser() {
     return this.audio.analyser
   }
-  constructor(video: HTMLVideoElement, settings: Settings, notify: (s: Status) => void) {
+  constructor(video: HTMLVideoElement, settings: Settings, studio: Studio, notify: (s: Status) => void) {
+    this.studio = studio
     this.video = video
     this.settings = settings
     this.notify = notify
     this.audio = new Synth()
     this.audio.context.onstatechange = () => this.checkAudio()
     this.resume()
+    this.studio.attach(this.audio, settings)
     notify({ phase: this.phase })
     void this.start()
   }
@@ -108,7 +116,8 @@ export class Session {
     this.stalled = window.setTimeout(() => this.stop(this.video.readyState < 2 ? 'missing' : 'model'), 15000)
   }
   private lost = () => {
-    this.tracker.reset()
+    this.studio.lost()
+    this.beat = null
     this.audio.silence()
     this.voice = null
     if (!this.found) {
@@ -120,50 +129,51 @@ export class Session {
       this.lostTimer = window.setTimeout(() => this.state('return'), 700)
     }
   }
-  private update = (hands: Hand[], w: number, h: number, start: number) => {
+  private update = (hands: Candidate[], w: number, h: number, start: number) => {
     this.watch()
-    const now = performance.now()
-    if (stale(now - start)) {
+    if (stale(performance.now() - start)) {
+      this.tracker.reset()
       this.lost()
       return
     }
-    const voice = this.tracker.update(hands, w, h, start, this.settings)
-    if (!voice) {
-      if (this.tracker.last) {
-        this.dropPending()
+    const { melody, beat, narrow } = this.tracker.update(hands, w, h, start, this.settings)
+    clearTimeout(this.timeout)
+    this.voice = melody
+    this.beat = beat
+    this.audio.play(melody, this.settings)
+    this.studio.hand(beat, start)
+    if (!melody && !beat) {
+      if (!narrow) {
+        this.lost()
         return
       }
-      if (!this.tracker.narrow) return this.lost()
-      this.dropPending()
       clearTimeout(this.lostTimer)
       this.lostTimer = undefined
       this.state('narrow')
       return
     }
-    this.voice = voice
     this.found = true
     clearTimeout(this.lostTimer)
     this.lostTimer = undefined
-    clearTimeout(this.timeout)
-    this.timeout = window.setTimeout(this.lost, 100)
-    this.audio.play(voice, this.settings)
-    if (voice.level > 0 && !this.settings.muted && this.settings.volume && !this.blocked) this.played = true
-    if (!voice.open) this.state(this.played ? 'resting' : 'closed')
+    this.timeout = window.setTimeout(() => {
+      this.tracker.reset()
+      this.lost()
+    }, 100)
+    if (melody?.level && !this.settings.muted && this.settings.volume && !this.blocked) this.played = true
+    if (beat) this.state(melody ? 'duo' : 'rhythm')
+    else if (!melody?.open) this.state(this.played ? 'resting' : 'closed')
     else this.state(this.played ? 'playing' : 'quiet')
-  }
-  private dropPending() {
-    this.voice = null
-    this.audio.silence()
-    clearTimeout(this.timeout)
   }
   configure(settings: Settings) {
     this.settings = settings
+    this.studio.configure(settings)
     this.audio.play(this.voice, settings, false)
   }
   stop(error?: Failure) {
     if (this.controller.signal.aborted) return
     this.controller.abort()
     this.audio.context.onstatechange = null
+    this.studio.detach()
     this.audio.close()
     clearTimeout(this.lostTimer)
     clearTimeout(this.timeout)
@@ -172,7 +182,7 @@ export class Session {
     if (this.stream) release(this.stream)
     this.video.pause()
     this.video.srcObject = null
-    this.voice = null
+    this.voice = this.beat = null
     this.tracker.reset()
     this.notify({ phase: 'idle', error })
   }

@@ -53,7 +53,7 @@ export class Tracker {
     this.step = undefined
     this.open = this.narrow = false
   }
-  update(hands: Hand[], w: number, h: number, t: number, settings: Settings): Voice | null {
+  update(hands: Hand[], w: number, h: number, t: number, settings: Settings, rhythmic = false): Voice | null {
     const last = this.last
     let hand = hands[0]
     if (!hand) {
@@ -65,7 +65,8 @@ export class Tracker {
       hand = hands.reduce((a, b) => (score(a) <= score(b) ? a : b))
       if (score(hand) > Math.min(w, h) * 0.24) this.reset()
     }
-    if (measure(hand, w, h) === null) {
+    const aperture = measure(hand, w, h)
+    if (aperture === null) {
       this.reset()
       this.narrow = true
       return null
@@ -87,7 +88,8 @@ export class Tracker {
       this.narrow = true
       return null
     }
-    this.open = gate(ratio, this.open)
+    // Для ударных сглаживаем положение полосы, сохраняя момент короткого щипка.
+    this.open = gate(rhythmic ? aperture : ratio, this.open)
     const palm = center(points)
     let hz = frequency(palm.y)
     this.step = settings.discrete ? semitone(12 * Math.log2(hz / 440), this.step) : undefined

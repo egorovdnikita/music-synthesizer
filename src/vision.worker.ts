@@ -11,8 +11,12 @@ async function init() {
   const model = await load('GPU').catch(() => load('CPU'))
   self.onmessage = ({ data }: { data: { frame: VideoFrame; time: number } }) => {
     try {
-      const { landmarks } = model.detectForVideo(data.frame, data.time)
-      self.postMessage({ hands: landmarks })
+      const { landmarks, handedness } = model.detectForVideo(data.frame, data.time)
+      const hands = landmarks.map((points, i) => {
+        const tag = handedness[i]?.[0]
+        return { points, side: tag && tag.score >= 0.8 ? tag.categoryName : undefined }
+      })
+      self.postMessage({ hands })
     } catch (error) {
       console.error(error)
       self.postMessage({ error: true })

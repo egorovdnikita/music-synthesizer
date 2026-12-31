@@ -82,3 +82,56 @@ test('Если Worker завис, мастер сам затихает к 180 м
   assert.ok(master.events.at(-1)![1] <= 0.16)
   synth.close()
 })
+
+import { Studio } from '../src/studio.ts'
+class DrumContext extends Context {
+  sampleRate = 48000
+  hits: number[] = []
+  createBuffer() {
+    return { copyToChannel() {} }
+  }
+  createBufferSource() {
+    return {
+      ...node(),
+      start: (time: number) => {
+        this.hits.push(time)
+      },
+    }
+  }
+}
+
+test('Удар звучит сразу и не дублируется на ближайшем будущем шаге. Бит затихает независимо от ноты', () => {
+  Object.assign(globalThis, { AudioContext: DrumContext })
+  const synth = new Synth(),
+    studio = new Studio()
+  const ctx = synth.context as unknown as DrumContext
+  const beat = { hz: 440, level: 1, color: 0.5, open: true, hand: [], palm: { x: 0.4, y: 0.78 } }
+  const start = performance.now()
+  try {
+    studio.select(3)
+    studio.setTempo({ bpm: 60 })
+    studio.attach(synth, defaults)
+    studio.hand(beat, start)
+    assert.equal(ctx.hits.length, 1) // Метроном
+    ctx.currentTime = 0.09
+    studio.hand({ ...beat, open: false }, start + 90)
+    ctx.currentTime = 0.17
+    studio.hand(beat, start + 170)
+    assert.equal(studio.snapshot.rows[3][1], true)
+    assert.deepEqual(ctx.hits, [0.012, 0.17])
+    const drums = ctx.gains.find((g) => g.gain.events.some(([v, t]) => v === 0 && t === 0.17 + 0.165))!.gain
+    ctx.currentTime = 0.22
+    studio.hand(beat, start + 220)
+    studio['tick']()
+    assert.equal(ctx.hits.length, 2)
+    synth.play(beat, defaults)
+    ctx.currentTime = 0.29
+    synth.play(beat, defaults)
+    assert.deepEqual(drums.events.at(-1), [0, 0.22 + 0.165])
+    studio.configure({ ...defaults, muted: true })
+    assert.equal(drums.events.at(-1)![0], 0)
+  } finally {
+    studio.detach()
+    synth.close()
+  }
+})
