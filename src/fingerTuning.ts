@@ -10,6 +10,86 @@ export function defaultProfile(): FingerProfile {
   }
 }
 
+export const fingerProfileKey = 'efir.fingers.v1'
+type StoredTuning = {
+  version: 1
+  touch?: number[]
+  bend?: { thresholds: number[]; coupling: number[][] }
+}
+
+function four(values: unknown, min: number, max: number): values is number[] {
+  return (
+    Array.isArray(values) &&
+    values.length === 4 &&
+    values.every((v) => Number.isFinite(v) && v >= min && v <= max)
+  )
+}
+
+// Проверяем методы по отдельности. Повреждение одного не сбрасывает другой.
+function readTuning(): StoredTuning {
+  const result: StoredTuning = { version: 1 }
+  const raw = localStorage.getItem(fingerProfileKey)
+  if (!raw) return result
+  let data
+  try {
+    data = JSON.parse(raw)
+  } catch {
+    return result
+  }
+  if (data?.version !== 1) return result
+  const { touch, bend } = data
+  const defaults = defaultProfile()
+  if (four(touch, 0.245, 0.34) && touch[0] === defaults.touch[0] && touch[1] === defaults.touch[1])
+    result.touch = touch
+  const limits = bend?.thresholds,
+    matrix = bend?.coupling
+  if (
+    four(limits, 0.44, 0.74) &&
+    limits[0] === defaults.bend[0] &&
+    limits[1] === defaults.bend[1] &&
+    Array.isArray(matrix) &&
+    matrix.length === 4 &&
+    matrix.every((row, i) => four(row, 0, i < 2 ? 0 : 1) && row[i] === 0)
+  )
+    result.bend = { thresholds: limits, coupling: matrix }
+  return result
+}
+
+export function loadFingerTuning() {
+  const profile = defaultProfile()
+  const tuned: PlayMethod[] = []
+  try {
+    const { touch, bend } = readTuning()
+    if (touch) {
+      profile.touch = touch
+      tuned.push('touch')
+    }
+    if (bend) {
+      profile.bend = bend.thresholds
+      profile.coupling = bend.coupling
+      tuned.push('bend')
+    }
+  } catch {}
+  return { profile, tuned }
+}
+
+export function saveFingerTuning(method: PlayMethod, profile?: FingerProfile) {
+  if (method === 'strike') return false
+  try {
+    // Сохраняем только пороги и коэффициенты. Учитываем второй режим,
+    // даже если он был настроен в другой вкладке после открытия этой.
+    const stored = readTuning()
+    if (!profile) delete stored[method]
+    else if (method === 'touch') stored.touch = profile.touch
+    else stored.bend = { thresholds: profile.bend, coupling: profile.coupling }
+    if (stored.touch || stored.bend) localStorage.setItem(fingerProfileKey, JSON.stringify(stored))
+    else localStorage.removeItem(fingerProfileKey)
+    return true
+  } catch {
+    return false
+  }
+}
+
 const clamp = (x: number, low: number, high: number) => Math.max(low, Math.min(high, x))
 const median = (values: number[]) => {
   const sorted = values.toSorted((a, b) => a - b)

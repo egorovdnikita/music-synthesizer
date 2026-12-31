@@ -1,5 +1,11 @@
 import { FingerGesture, groupAt, methodIds, RecordHold, type PlayMethod } from './fingers.ts'
-import { defaultProfile, FingerTuning } from './fingerTuning.ts'
+import {
+  defaultProfile,
+  FingerTuning,
+  loadFingerTuning,
+  saveFingerTuning,
+  type FingerProfile,
+} from './fingerTuning.ts'
 import { Synth } from './audio.ts'
 import { defaults, type Voice, type Settings } from './gesture.ts'
 import { Clock, type Step } from './rhythm.ts'
@@ -112,6 +118,10 @@ export class Composer {
   }
   private captured = new WeakMap<Step, Map<number, Hit>>()
   readonly gestures = [new Strike(), new Strike()]
+  constructor() {
+    const { profile, tuned } = loadFingerTuning()
+    this.applyTuning(profile, tuned, '')
+  }
   get analyser() {
     return this.manual?.analyser
   }
@@ -398,19 +408,29 @@ export class Composer {
     this.resetHands()
     this.patch({ tuning: '', tuningStep: 0 })
   }
+  private applyTuning(profile: FingerProfile, tuned: PlayMethod[], feedback: string) {
+    for (const hand of this.fingers) {
+      hand.profile = profile
+      hand.personalTouch = tuned.includes('touch')
+    }
+    this.patch({ tuned, feedback })
+  }
   clearTuning() {
     this.cancelTuning()
     const { method, tuned } = this.state
-    for (const hand of this.fingers) {
-      const current = hand.profile,
-        defaults = defaultProfile()
-      if (method === 'touch') {
-        hand.profile = { ...current, touch: defaults.touch }
-        hand.personalTouch = false
-      } else hand.profile = { ...current, bend: defaults.bend, coupling: defaults.coupling }
-    }
+    if (method === 'strike' || !tuned.includes(method)) return
+    const current = this.fingers[0].profile,
+      defaults = defaultProfile()
+    const profile =
+      method === 'touch'
+        ? { ...current, touch: defaults.touch }
+        : { ...current, bend: defaults.bend, coupling: defaults.coupling }
     this.resetHands()
-    this.patch({ tuned: tuned.filter((m) => m !== method) })
+    this.applyTuning(
+      profile,
+      tuned.filter((m) => m !== method),
+      saveFingerTuning(method) ? 'Настройка сброшена' : 'Сброс действует до перезагрузки',
+    )
   }
   private tune(voices: (Voice | null)[], time: number) {
     const tuner = this.tuner!
@@ -423,12 +443,12 @@ export class Composer {
       return
     }
     const { method, tuned } = this.state
-    for (const hand of this.fingers) {
-      hand.profile = profile
-      if (method === 'touch') hand.personalTouch = true
-    }
     this.cancelTuning()
-    this.patch({ tuned: [...new Set([...tuned, method])], feedback: 'Пальцы настроены' })
+    this.applyTuning(
+      profile,
+      [...new Set([...tuned, method])],
+      saveFingerTuning(method, profile) ? 'Пальцы настроены' : 'Настройка действует до перезагрузки',
+    )
   }
   private resetHands() {
     this.recordHold.reset()
