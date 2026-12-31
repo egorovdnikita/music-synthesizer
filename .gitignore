@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.DS_Store
+*.local
+public/wasm/
+
+# Исходное задание с личными ссылками остаётся локально.
+/ТЗ.md

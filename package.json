@@ -1,0 +1,31 @@
+{
+  "name": "efir",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "prepare": "node scripts/assets.mjs",
+    "dev": "vite",
+    "build": "node scripts/assets.mjs && tsc --noEmit && vite build",
+    "preview": "vite preview --host localhost --port 4173 --strictPort",
+    "test": "node --test tests/*.test.ts"
+  },
+  "dependencies": {
+    "@box-ui/icons": "file:vendor/box-ui-icons-0.3.0.tgz",
+    "@box-ui/react": "file:vendor/box-ui-react-0.3.0.tgz",
+    "@box-ui/tokens": "file:vendor/box-ui-tokens-0.3.0.tgz",
+    "@fontsource-variable/inter-tight": "6.0.2",
+    "@mediapipe/tasks-vision": "0.10.32",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "typescript": "6.0.3",
+    "vite": "8.4.6"
+  }
+}
