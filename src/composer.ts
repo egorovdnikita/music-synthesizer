@@ -1,4 +1,4 @@
-import { FingerGesture, methodIds, type PlayMethod } from './fingers.ts'
+import { FingerGesture, groupAt, methodIds, RecordHold, type PlayMethod } from './fingers.ts'
 import { Synth } from './audio.ts'
 import { defaults, type Voice, type Settings } from './gesture.ts'
 import { Clock, type Step } from './rhythm.ts'
@@ -97,11 +97,18 @@ export class Composer {
   private nextBar = 0
   private saveTimer?: number
   private hands = false
+  private recordHold = new RecordHold()
   readonly fingers = [new FingerGesture(), new FingerGesture()]
   private captured = new WeakMap<Step, Map<number, Hit>>()
   readonly gestures = [new Strike(), new Strike()]
   get analyser() {
     return this.manual?.analyser
+  }
+  get recordProgress() {
+    return this.recordHold.progress
+  }
+  get recordHand() {
+    return this.recordHold.hand
   }
   get snapshot() {
     return this.state
@@ -114,6 +121,7 @@ export class Composer {
     }
   }
   private patch(change: Partial<Snapshot>) {
+    if (change.armed !== undefined || change.arranging !== undefined) this.recordHold.reset()
     if (Object.keys(change).every((k) => this.state[k as keyof Snapshot] === change[k as keyof Snapshot]))
       return
     this.state = { ...this.state, ...change }
@@ -319,11 +327,14 @@ export class Composer {
     const event = padEvent(pad, lane, this.state.octave, this.state.song.scale, !!this.clip)
     return caption(this.state.song, event.lane, event.pitch, !!this.clip)
   }
+  get recordLabel() {
+    return this.state.armed ? (this.state.playing ? 'Пишем' : 'Жду удар') : 'Запись'
+  }
   get controls() {
     const s = this.state
     return s.arranging
       ? ['Пэды', '−5 BPM', '+5 BPM', 'Назад', 'Дальше', '+ такт', 'Копия', s.loop ? 'Весь трек' : 'Один такт']
-      : [s.armed ? 'Пишем' : 'Запись', s.playing ? 'Пауза' : 'Старт', ...tracks.slice(4), 'Отмена', 'Такты']
+      : [this.recordLabel, s.playing ? 'Пауза' : 'Старт', ...tracks.slice(4), 'Отмена', 'Такты']
   }
   disabled(index: number) {
     const { arranging, canUndo, bar, song } = this.state
@@ -361,6 +372,7 @@ export class Composer {
     } catch {}
   }
   private resetHands() {
+    this.recordHold.reset()
     this.gestures.forEach((g) => g.reset())
     this.fingers.forEach((g) => g.reset())
     this.patch({ hover: '', tools: '', groups: '', feedback: '' })
@@ -374,7 +386,8 @@ export class Composer {
       tools: number[] = [],
       groups: number[] = [],
       played: string[] = []
-    const commands = new Set<number>()
+    const commands = new Map<number, number>()
+    const recordHeld: boolean[] = []
     voices.forEach((v, i) => {
       const gesture = this.gestures[i],
         hand = this.fingers[i]
@@ -385,7 +398,8 @@ export class Composer {
       }
       if (method === 'strike') {
         const action = gesture.move(1 - v.palm.x, v.palm.y, v.open, time)
-        if (action?.tool !== undefined) commands.add(action.tool)
+        if (action?.tool !== undefined) commands.set(action.tool, i)
+        recordHeld[i] = gesture.tool === 0 && !v.open
         if (action?.pad !== undefined) {
           this.playPad(action.pad, action.velocity, latency)
           played.push(this.padName(action.pad))
@@ -399,22 +413,26 @@ export class Composer {
       groups.push(hand.group)
       const toolbar = hand.group >= 3,
         offset = (hand.group % 3) * 4
+      // При игре группа закреплена до отпускания пальца. Для записи нужен
+      // непрерывный контакт над левой частью панели даже при перемещении руки.
+      recordHeld[i] = hand.group === 3 && hand.held[0] === 0 && groupAt(1 - v.palm.x, v.palm.y) === 3
       for (const n of hand.held) (toolbar ? tools : pads).push(offset + n)
       for (const n of hits) {
         if (toolbar) {
-          commands.add(offset + n)
+          commands.set(offset + n, i)
           continue
         }
         this.playPad(offset + n, 0.94, latency)
         played.push(this.padName(offset + n))
       }
     })
-    if (commands.size === 1) {
-      const index = [...commands][0]
-      if (!this.disabled(index)) {
-        played.push(this.controls[index])
-        this.tool(index)
-      }
+    let index = commands.size === 1 ? commands.keys().next().value : undefined
+    if (!this.state.armed && !this.state.arranging && (!commands.size || index === 0)) {
+      index = this.recordHold.move(time, commands.get(0), recordHeld) ? 0 : undefined
+    } else this.recordHold.reset()
+    if (index !== undefined && !this.disabled(index)) {
+      played.push(this.controls[index])
+      this.tool(index)
     }
     this.patch({
       hover: pads.join(','),
@@ -477,6 +495,7 @@ export class Composer {
     this.hands = false
     this.resetHands()
     this.pause()
+    this.patch({ armed: false })
   }
   stop() {
     this.lost()

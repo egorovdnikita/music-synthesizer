@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
 import { FingerGuide } from './Workstation'
 import type { Composer } from './composer'
 import { BeatSettings } from './BeatPanel'
@@ -63,12 +63,14 @@ export function SessionBar({ status }: { status: Status }) {
   )
 }
 export function TransportBar({
+  children,
   running,
   pending,
   muted,
   mute,
   stop,
 }: {
+  children: ReactNode
   running: boolean
   pending: boolean
   muted: boolean
@@ -92,6 +94,7 @@ export function TransportBar({
         small
         side="bottom"
       />
+      {children}
       <Action
         name={full ? 'quit-full-screen' : 'full-screen'}
         pressed={full}
@@ -138,12 +141,20 @@ export function ToolRail({
   toggle: (k: keyof typeof tools) => void
 }) {
   return (
-    <nav className="panel rail" aria-label="Инструменты">
+    <nav className="pill rail" aria-label="Инструменты">
       {actions.map(([key, name, label]) => (
-        <Action key={key} name={name} pressed={active[key]} label={label} onClick={() => toggle(key)} />
+        <Action
+          key={key}
+          name={name}
+          side="bottom"
+          pressed={active[key]}
+          label={label}
+          onClick={() => toggle(key)}
+        />
       ))}
       <Action
         name={stage ? 'minimize-square' : 'maximize-square'}
+        side="bottom"
         linear
         pressed={stage}
         label={stage ? 'Вернуть панели' : 'Развернуть инструмент'}
@@ -371,11 +382,11 @@ export function LevelControl({
     }
   }, [open, toggle])
   return (
-    <div className="pill level" ref={ref}>
+    <div className="level" ref={ref} role="group" aria-label="Громкость">
       <Action
         name="minus"
         label="Тише"
-        side="top"
+        side="bottom"
         linear
         disabled={!volume}
         onClick={() => edit({ volume: Math.max(0, volume - 5) })}
@@ -391,7 +402,7 @@ export function LevelControl({
       <Action
         name="add"
         label="Громче"
-        side="top"
+        side="bottom"
         linear
         disabled={volume === 100}
         onClick={() => edit({ volume: Math.min(100, volume + 5) })}

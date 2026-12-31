@@ -4,6 +4,7 @@ import { caption, emptyBar, freshSong, midi, padEvent, Strike, validSong, voicin
 import { Bank, hz, slice } from '../src/voices.ts'
 import { Composer, occupied } from '../src/composer.ts'
 import { wav } from '../src/render.ts'
+import type { Voice } from '../src/gesture.ts'
 
 test('Неподвижная рука молчит. Один удар вниз даёт одну атаку до подъёма', () => {
   const s = new Strike()
@@ -129,4 +130,120 @@ test('Из верхней полосы можно выбрать бас, тем�
   c.tool(0)
   assert.equal(c.snapshot.arranging, false)
   c.persist()
+})
+
+function commandHand(closed: boolean, x = 0.08, y = 0.18, finger = 0): Voice {
+  return {
+    palm: { x: 1 - x, y },
+    hand: [],
+    fingers: { distances: [1, 1, 1, 1].with(finger, closed ? 0.12 : 1), curls: [0, 0, 0, 0] },
+    hz: 440,
+    color: 0.5,
+    level: 0,
+    open: !closed || finger !== 0,
+  }
+}
+const spread = commandHand(false)
+const contact = commandHand(true)
+function beginHold(c: Composer, start = 0) {
+  for (const t of [0, 60, 120]) c.update([spread, null], start + t)
+  c.update([contact, null], start + 150)
+}
+
+for (const method of ['touch', 'bend', 'strike'] as const) {
+  test(`Запись в режиме ${method} требует 650 мс. Повторный жест выключает её сразу`, () => {
+    const c = new Composer()
+    c.method(method)
+    beginHold(c)
+    assert.equal(c.snapshot.armed, false)
+    assert.equal(c.recordHand, 0)
+    for (let t = 215; t <= 475; t += 65) c.update([contact, null], t)
+    assert.equal(c.recordProgress, 0.5)
+    for (const t of [550, 650, 750, 799]) c.update([contact, null], t)
+    assert.equal(c.snapshot.armed, false)
+    assert.ok(c.recordProgress > 0.99)
+    c.update([contact, null], 800)
+    assert.equal(c.snapshot.armed, true)
+    assert.equal(c.recordProgress, 0)
+    assert.equal(c.recordHand, -1)
+    c.update([contact, null], 850)
+    assert.equal(c.snapshot.armed, true)
+    c.update([spread, null], 900)
+    c.update([contact, null], 950)
+    assert.equal(c.snapshot.armed, false)
+    assert.equal(c.snapshot.playing, false)
+  })
+
+  test(`Короткий жест, уход из зоны и потеря руки отменяют включение записи в режиме ${method}`, () => {
+    for (const interruption of [spread, commandHand(true, 0.72), commandHand(true, 0.08, 0.5), null]) {
+      const c = new Composer()
+      c.method(method)
+      beginHold(c)
+      for (let t = 200; t <= 650; t += 50) c.update([contact, null], t)
+      assert.ok(c.recordProgress > 0.7)
+      c.update([interruption, null], 700)
+      assert.equal(c.recordProgress, 0)
+      for (let t = 750; t <= 1100; t += 50) c.update([contact, null], t)
+      assert.equal(c.snapshot.armed, false)
+      assert.equal(c.snapshot.playing, false)
+      assert.ok(!occupied(c.snapshot.song.bars[0]))
+    }
+  })
+}
+
+test('Удержание для записи не переносится между руками и сбрасывается при остановке распознавания', () => {
+  const c = new Composer()
+  for (const t of [0, 60, 120]) c.update([spread, spread], t)
+  for (let t = 150; t <= 650; t += 50) c.update([contact, spread], t)
+  c.update([null, contact], 700)
+  assert.equal(c.recordHand, 1)
+  assert.equal(c.recordProgress, 0)
+  c.update([null, contact], 790)
+  c.update([null, contact], 880)
+  assert.equal(c.snapshot.armed, false)
+  assert.ok(c.recordProgress > 0)
+  c.update([null, contact], 1400)
+  assert.equal(c.recordHand, -1)
+  assert.equal(c.snapshot.armed, false)
+  beginHold(c, 1500)
+  c.update([contact, null], 1710)
+  assert.ok(c.recordProgress > 0)
+  c.lost()
+  assert.equal(c.recordProgress, 0)
+})
+
+test('Удержание не задерживает кнопки записи, смену инструмента и выход из «Тактов»', () => {
+  const c = new Composer()
+  beginHold(c)
+  c.update([contact, null], 220)
+  c.set({ armed: true })
+  assert.ok(c.snapshot.armed)
+  assert.equal(c.recordProgress, 0)
+  c.tool(0)
+  assert.ok(!c.snapshot.armed)
+  for (let t = 270; t <= 920; t += 50) c.update([contact, null], t)
+  assert.ok(!c.snapshot.armed)
+  c.update([spread, null], 950)
+  c.update([commandHand(true, 0.2, 0.18, 3), null], 1000)
+  assert.equal(c.snapshot.lane, 5)
+  c.tool(7)
+  assert.ok(c.snapshot.arranging)
+  for (let t = 1050; t <= 1350; t += 50) c.update([spread, null], t)
+  c.update([contact, null], 1400)
+  assert.ok(!c.snapshot.arranging)
+  assert.equal(c.recordHand, -1)
+  assert.ok(!c.snapshot.armed)
+})
+
+test('При потере обеих рук готовность к записи снимается. Возврат в кадр не меняет трек', () => {
+  const c = new Composer()
+  beginHold(c)
+  for (let t = 200; t <= 850; t += 50) c.update([contact, null], t)
+  assert.equal(c.controls[0], 'Жду удар')
+  c.lost()
+  c.update([spread, null], 1300)
+  assert.equal(c.snapshot.armed, false)
+  assert.equal(c.controls[0], 'Запись')
+  assert.equal(c.snapshot.playing, false)
+  assert.ok(!occupied(c.snapshot.song.bars[0]))
 })

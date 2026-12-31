@@ -19,7 +19,6 @@
   --edge: var(--spacing-xs);
   --top: 84px;
   --guide: 312px;
-  --rail: 56px;
   --inspector: 320px;
   --motion: 200ms ease-out;
   --playing: var(--color-blue-400);
@@ -49,11 +48,11 @@ body {
 main {
   position: fixed;
   inset: 0;
-  --rail-left: calc(var(--edge) + var(--guide) + var(--spacing-2xs));
+  --field-left: calc(2 * var(--edge) + var(--guide));
   --end: calc(2 * var(--edge) + var(--inspector));
 }
 main[data-guide='false'] {
-  --rail-left: var(--edge);
+  --field-left: var(--edge);
 }
 main[data-inspector='false'] {
   --end: var(--edge);
@@ -93,6 +92,7 @@ h2,
   z-index: 3;
 }
 .session,
+.rail,
 .transport {
   top: var(--edge);
 }
@@ -101,7 +101,7 @@ h2,
   padding-inline: var(--spacing-3xs) var(--spacing-18);
   gap: var(--spacing-2xs);
   color: var(--muted);
-  max-width: calc(100% - 300px);
+  max-width: calc(50% - 200px);
 }
 .session strong {
   color: var(--ink);
@@ -128,10 +128,10 @@ h2,
 }
 .transport {
   right: var(--edge);
+  padding-block: var(--spacing-4xs);
 }
 .guide,
-.inspector,
-.rail {
+.inspector {
   top: var(--top);
 }
 .guide,
@@ -188,24 +188,25 @@ kbd {
   padding: var(--spacing-min) var(--spacing-3xs);
 }
 .rail {
-  left: var(--rail-left);
-  transition: left var(--motion);
-  flex-direction: column;
-  gap: var(--spacing-4xs);
-  padding: calc(var(--spacing-3xs) - 1px);
-  width: var(--rail);
-  border-radius: var(--rounding-l);
-  z-index: 2;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: var(--spacing-4xs);
 }
-.rail .action:nth-child(2) {
-  margin-bottom: calc(3 * var(--spacing-4xs) + 1px);
+.rail .action:nth-child(2),
+.rail .action:nth-child(5),
+.level {
+  margin-right: calc(3 * var(--spacing-4xs) + 1px);
 }
-.rail .action:nth-child(2)::after {
+.rail .action:nth-child(2)::after,
+.rail .action:nth-child(5)::after,
+.level::after {
   content: '';
   position: absolute;
-  top: calc(100% + var(--spacing-3xs));
-  inset-inline: var(--spacing-6);
-  height: 1px;
+  left: calc(100% + var(--spacing-3xs));
+  height: var(--size-20);
+  width: 1px;
+  top: 50%;
+  transform: translateY(-50%);
   background: var(--line);
 }
 .action {
@@ -362,9 +363,10 @@ h3 {
   background: var(--muted);
 }
 .level {
-  right: var(--end);
-  bottom: var(--edge);
-  transition: right var(--motion);
+  display: flex;
+  align-items: center;
+  position: relative;
+  gap: var(--spacing-min);
 }
 .percent {
   font: inherit;
@@ -379,8 +381,10 @@ h3 {
   border-radius: var(--rounding-s);
 }
 .popup {
-  right: 0;
-  bottom: calc(100% + var(--spacing-3xs));
+  left: 50%;
+  transform: translateX(-50%);
+  top: calc(100% + var(--spacing-xs));
+  z-index: 5;
   padding: var(--spacing-xs);
   width: 240px;
   border-radius: var(--rounding-l);
@@ -390,7 +394,7 @@ h3 {
   left: var(--field-left);
   right: var(--end);
   top: var(--top);
-  bottom: var(--field-bottom);
+  bottom: var(--edge);
   transition:
     left var(--motion),
     right var(--motion),
@@ -442,13 +446,11 @@ video.visible {
 
 /* Секвенсор живёт в собственной строке холста. */
 main {
-  --field-left: calc(var(--rail-left) + var(--rail) + var(--edge));
-  --field-bottom: 86px;
   --beat-height: 210px;
 }
 
 [data-beats='true'] .playfield {
-  bottom: calc(var(--field-bottom) + var(--beat-height) + var(--edge));
+  bottom: calc(var(--beat-height) + 2 * var(--edge));
 }
 .guide-title {
   padding-inline: var(--spacing-3xs);
@@ -474,7 +476,7 @@ main {
 .beats {
   left: var(--field-left);
   right: var(--end);
-  bottom: var(--field-bottom);
+  bottom: var(--edge);
   height: var(--beat-height);
   transition:
     left var(--motion),
@@ -703,6 +705,10 @@ main[data-creating='true'] {
 }
 .instruments {
   top: 0;
+}
+.performance[data-camera='true'] .instruments,
+.performance[data-camera='true'] .pad-row {
+  background: var(--page);
 }
 .pads {
   bottom: 0;
@@ -998,9 +1004,6 @@ main[data-creating='true'] {
   --brand-contrast-indigo-alpha-80: var(--color-blue-alpha-80);
 }
 
-.rail .action:last-child {
-  margin-top: var(--spacing-3xs);
-}
 .playing-method {
   display: grid;
   grid-template-columns: 1.14fr 1fr 1fr;

@@ -236,7 +236,9 @@ function App() {
         stop={stop}
         muted={s.muted}
         mute={mute}
-      />
+      >
+        <LevelControl volume={s.volume} edit={edit} open={open} toggle={popup} />
+      </TransportBar>
       <ToolRail
         stage={!!beforeStage}
         focus={focus}
@@ -270,7 +272,6 @@ function App() {
           running={running}
         />
       )}
-      <LevelControl volume={s.volume} edit={edit} open={open} toggle={popup} />
     </main>
   )
 }

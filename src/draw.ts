@@ -168,8 +168,27 @@ export function mountCanvas(
           c.stroke()
           c.globalAlpha = 1
         }
-        drawHand(voice, pos.x, pos.y, struck && !silent, label, map)
+        drawHand(voice, pos.x, pos.y, struck && !silent, composer.recordHand === i ? '' : label, map)
       })
+      const holding = [v, beat][composer.recordHand]
+      if (holding) {
+        const pos = map(holding.palm)
+        const x = Math.max(20, Math.min(w - 20, pos.x))
+        const y = Math.max(70, pos.y)
+        c.save()
+        c.lineWidth = 3
+        c.lineCap = 'round'
+        c.beginPath()
+        c.arc(x, y, 15, 0, 2 * Math.PI)
+        c.strokeStyle = colors.page
+        c.stroke()
+        c.beginPath()
+        c.arc(x, y, 15, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * composer.recordProgress)
+        c.strokeStyle = colors.blue
+        c.stroke()
+        textAt('Удерживай для записи', x + 26, y + 4, colors.ink)
+        c.restore()
+      }
       return
     }
     if (v)

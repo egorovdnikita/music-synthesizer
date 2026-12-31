@@ -6,7 +6,33 @@ export const tips = [8, 12, 16, 20]
 export type PlayMethod = 'touch' | 'bend' | 'strike'
 export const methodIds: PlayMethod[] = ['touch', 'bend', 'strike']
 export const commandBoundary = 0.3
+export const recordHoldMs = 650
 export type FingerInput = { distances: number[]; curls: number[] }
+
+// Отсчёт начинается с нового касания. Удержание нельзя передать соседней
+// руке или завершить по таймеру, если распознавание приостановилось.
+export class RecordHold {
+  hand = -1
+  private start = 0
+  private last = 0
+  get progress() {
+    return this.hand < 0 ? 0 : (this.last - this.start) / recordHoldMs
+  }
+  reset() {
+    this.hand = -1
+  }
+  move(time: number, tap: number | undefined, held: boolean[]) {
+    if (!held[this.hand] || time <= this.last || time - this.last > 125) this.reset()
+    if (this.hand < 0 && tap !== undefined && held[tap]) {
+      this.hand = tap
+      this.start = time
+    }
+    this.last = time
+    if (this.progress < 1) return false
+    this.reset()
+    return true
+  }
+}
 
 // Расстояния по кадру до масштабирования. Длина фаланги в проекции
 // уменьшается при сгибе, поэтому учитываем также направление к запястью.

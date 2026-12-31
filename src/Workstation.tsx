@@ -225,8 +225,8 @@ export function FingerGuide({ composer: c }: { composer: Composer }) {
       <div className="row">
         <Icon name="record-circle" size="3xs" />
         {s.method === 'strike'
-          ? 'Включи «Запись». Первый звук начнёт такт'
-          : 'Запись — большой и указательный вверху слева'}
+          ? 'Для записи удерживай щипок над «Запись» до заполнения кольца'
+          : 'Для записи удерживай большой и указательный вместе вверху слева до заполнения кольца'}
       </div>
       <div className="row extra-guide">
         <Icon name="music-notes" size="3xs" />В «Тактах» можно менять темп и добавлять такты
@@ -460,7 +460,7 @@ export function Timeline({ composer: c }: { composer: Composer }) {
             startIcon={<Icon name="record-circle" />}
             onClick={() => c.set({ armed: !s.armed })}
           >
-            {s.armed ? (s.playing ? 'Пишем' : 'Жду удар') : 'Запись'}
+            {c.recordLabel}
           </Button>
         </span>
         <span className="tempo">{s.song.bpm} BPM</span>
