@@ -50,6 +50,16 @@ ${license('@fontsource-variable/inter-tight')}`,
   `MediaPipe Tasks Vision — ${version('@mediapipe/tasks-vision')}, JavaScript и WebAssembly.
 https://github.com/google-ai-edge/mediapipe
 
+MediaPipe Hands Lite — Google LLC и авторы MediaPipe, Apache-2.0.
+Стартовая версия для Эфира. Изменены упаковка и точность части весов,
+исключён выход мировых координат, вычисления перенесены в локальный модуль SIMD.
+https://storage.googleapis.com/mediapipe-assets/palm_detection_lite.tflite
+https://storage.googleapis.com/mediapipe-assets/hand_landmark_lite.tflite
+https://github.com/google-ai-edge/mediapipe/tree/master/mediapipe/modules/hand_landmark
+https://github.com/google-ai-edge/mediapipe/tree/master/mediapipe/modules/palm_detection
+Компилятор стартового модуля — AssemblyScript 0.28.9 (Apache-2.0).
+https://github.com/AssemblyScript/assemblyscript
+
 MediaPipe Hand Landmarker Full — модель float16, версия 1, без изменений.
 https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task
 SHA-256  ${hash}

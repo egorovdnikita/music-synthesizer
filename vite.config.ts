@@ -1,6 +1,9 @@
 import { defineConfig } from 'vite'
-import { statSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { readFileSync, statSync } from 'node:fs'
 import { boxIcons } from './scripts/boxIcons.mjs'
+const start = readFileSync('public/model/start.bin')
+const revision = createHash('sha256').update(start).digest('hex').slice(0, 12)
 const headers = {
   'Permissions-Policy': 'camera=(self), microphone=()',
   'Referrer-Policy': 'no-referrer',
@@ -11,18 +14,35 @@ const headers = {
 }
 export default defineConfig({
   define: {
+    __START_MODEL__: JSON.stringify({ url: '/model/start.bin?v=' + revision, size: start.length }),
     __VISION_SIZES__: JSON.stringify({
       model: statSync('public/model/hand_landmarker.task').size,
       simd: statSync('public/wasm/vision_wasm_internal.wasm').size,
       portable: statSync('public/wasm/vision_wasm_nosimd_internal.wasm').size,
     }),
   },
-  build: { copyPublicDir: false },
+  build: {
+    copyPublicDir: false,
+    rolldownOptions: { input: { index: 'index.html', preload: 'src/preload.ts' } },
+  },
   plugins: [
     boxIcons(),
     {
       name: 'efir-pages-headers',
       apply: 'build',
+      transformIndexHtml(_, { bundle }) {
+        const entry = Object.values(bundle ?? {}).find(
+          (chunk) => chunk.type === 'chunk' && chunk.name === 'preload',
+        )
+        if (!entry) throw new Error('Нет модуля фоновой загрузки')
+        return [
+          {
+            tag: 'script',
+            attrs: { type: 'module', async: true, src: '/' + entry.fileName },
+            injectTo: 'head-prepend',
+          },
+        ]
+      },
       generateBundle() {
         const rules = Object.entries(headers).map(([key, value]) => '  ' + key + ': ' + value)
         this.emitFile({

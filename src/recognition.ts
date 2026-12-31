@@ -1,6 +1,6 @@
 import type { Candidate } from './duo.ts'
 
-const createWorker = () => new Worker(new URL('./vision.worker.ts', import.meta.url))
+const createWorker = () => new Worker(new URL('./startup.worker.ts', import.meta.url))
 let pending: { worker: Worker; progress: number; timer: number } | undefined
 
 export function cancelPreparation() {

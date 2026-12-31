@@ -12,6 +12,7 @@ cpSync('dist', output, { recursive: true })
 mkdirSync(cache, { recursive: true })
 
 const assets = [
+  'model/start.bin',
   'model/hand_landmarker.task',
   'wasm/vision_wasm_internal.wasm',
   'wasm/vision_wasm_nosimd_internal.wasm',
