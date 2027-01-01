@@ -11,7 +11,7 @@ const used = {
     'play',
     'pulse',
     'question-circle',
-    'record-circle',
+    'record',
     'slider-vertical',
     'soundwave',
     'stop',

@@ -26,6 +26,13 @@ export const hints = {
 }
 export function SessionBar({ status }: { status: Status }) {
   const { phase, error } = status
+  const tone = error
+    ? 'negative'
+    : phase === 'idle'
+      ? undefined
+      : phase === 'permission' || phase === 'loading'
+        ? 'warning'
+        : 'positive'
   const label = error
     ? 'Ошибка запуска'
     : phase === 'idle'
@@ -50,7 +57,7 @@ export function SessionBar({ status }: { status: Status }) {
         <Icon name="soundwave" size="3xs" />
       </div>
       <strong>Эфир</strong>
-      <span>·</span>
+      <span className="camera-dot signal" data-status={tone} aria-hidden="true" />
       <span className="status" ref={statusRef} tabIndex={clipped ? 0 : undefined} role="status">
         {label}
       </span>
@@ -90,6 +97,7 @@ export function TransportBar({
         label={muted ? 'Включить звук' : 'Выключить звук'}
         disabled={!running || pending}
         pressed={muted}
+        status={muted && running ? 'warning' : undefined}
         onClick={mute}
         small
         side="bottom"
@@ -258,7 +266,18 @@ export function GuidePanel({
         )}
       </Tabs>
       <div className="guide-note">
-        <div className="caption">{hand}</div>
+        <div
+          className="caption signal"
+          data-status={
+            ['duo', 'rhythm', 'closed', 'quiet', 'playing', 'resting'].includes(status.phase)
+              ? 'positive'
+              : ['narrow', 'return'].includes(status.phase)
+                ? 'warning'
+                : undefined
+          }
+        >
+          {hand}
+        </div>
         {creating && feedback ? <span className="played-label">{feedback}</span> : hint}
       </div>
     </aside>

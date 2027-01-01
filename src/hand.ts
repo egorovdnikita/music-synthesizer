@@ -1,7 +1,7 @@
 import type { Point } from './gesture.ts'
 import { tips } from './fingers.ts'
 
-type Paint = { blue: string; ink: string; page: string; font: string }
+type Paint = { accent: string; ink: string; page: string; font: string }
 type Joint = Point & { r: number }
 const tau = 2 * Math.PI
 const length = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
@@ -103,14 +103,14 @@ export function handPainter(c: CanvasRenderingContext2D) {
     pen.clearRect(x, y, sw, sh)
     const shape = silhouette(points, width)
     pen.save()
-    pen.strokeStyle = colors.blue
+    pen.strokeStyle = colors.accent
     pen.lineJoin = 'round'
     pen.lineWidth = 2.8
     pen.stroke(shape)
     pen.globalCompositeOperation = 'destination-out'
     pen.fill(shape)
     pen.globalCompositeOperation = 'source-over'
-    pen.fillStyle = colors.blue
+    pen.fillStyle = colors.accent
     pen.globalAlpha = held.length ? 0.27 : 0.14
     pen.fill(shape)
     pen.restore()
@@ -122,7 +122,7 @@ export function handPainter(c: CanvasRenderingContext2D) {
       const active = i === 0 ? thumb && held.length > 0 : held.includes(i - 1)
       const chain = bones[i].slice(i === 0 ? 1 : 0)
       const [a, b, d, e] = chain.map((j) => points[j])
-      c.strokeStyle = colors.blue
+      c.strokeStyle = colors.accent
       c.globalAlpha = active ? 0.75 : 0.32
       c.lineWidth = active ? Math.max(3, width * 0.09) : 1.25
       c.beginPath()
@@ -134,12 +134,12 @@ export function handPainter(c: CanvasRenderingContext2D) {
       for (const p of [b, d]) {
         c.beginPath()
         c.arc(p.x, p.y, 1.8, 0, tau)
-        c.fillStyle = colors.blue
+        c.fillStyle = colors.accent
         c.fill()
       }
       c.beginPath()
       c.arc(e.x, e.y, active ? 6 : i === 0 ? 4.5 : 3, 0, tau)
-      c.fillStyle = active ? colors.ink : colors.blue
+      c.fillStyle = active ? colors.ink : colors.accent
       c.fill()
       if (active || i === 0) {
         c.beginPath()
@@ -178,7 +178,7 @@ export function handPainter(c: CanvasRenderingContext2D) {
       c.textAlign = 'center'
       c.textBaseline = 'middle'
       targets.forEach(({ point: p, label: q, active }, i) => {
-        c.strokeStyle = colors.blue
+        c.strokeStyle = colors.accent
         c.lineWidth = 1
         c.beginPath()
         c.moveTo(p.x, p.y)
@@ -186,7 +186,7 @@ export function handPainter(c: CanvasRenderingContext2D) {
         c.stroke()
         c.beginPath()
         c.arc(q.x, q.y, size, 0, tau)
-        c.fillStyle = active ? colors.blue : colors.page
+        c.fillStyle = active ? colors.accent : colors.page
         c.fill()
         c.stroke()
         c.fillStyle = active ? colors.page : colors.ink

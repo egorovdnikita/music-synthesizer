@@ -1,3 +1,4 @@
+import { commandSound, padSound, sounds } from './soundColor'
 import { fingers, methodIds, methods } from './fingers'
 import { useId, useState, useEffect, useSyncExternalStore, useRef, type ReactNode } from 'react'
 import { Button } from '@box-ui/react'
@@ -73,6 +74,7 @@ export function StudioField({ composer: c, running }: { composer: Composer; runn
     <button
       key={i}
       className="air"
+      data-sound={commandSound(i, s.arranging, s.armed, s.playing)}
       type="button"
       aria-pressed={
         s.arranging
@@ -107,6 +109,7 @@ export function StudioField({ composer: c, running }: { composer: Composer; runn
         key={i}
         type="button"
         className="air pad"
+        data-sound={sounds[pad.lane]}
         data-hit={!!s.flashes[i]}
         data-over={hover.includes(String(i))}
         data-sounding={!!playing}
@@ -138,7 +141,10 @@ export function StudioField({ composer: c, running }: { composer: Composer; runn
                 aria-pressed={s.lane === i + 4}
                 onClick={() => c.tool(i + 2)}
               >
-                {label}
+                <span className="instrument-label" data-sound={sounds[i + 4]}>
+                  <span className="sound-dot" aria-hidden="true" />
+                  {label}
+                </span>
               </Button>
             ))
           : fingerMode
@@ -152,7 +158,12 @@ export function StudioField({ composer: c, running }: { composer: Composer; runn
       <div className="pads" role="group" aria-label="Пэды для живой игры">
         {fingerMode
           ? [0, 1, 2].map((group) => (
-              <div className="pad-group" key={group} data-selected={selected(group)}>
+              <div
+                className="pad-group"
+                key={group}
+                data-sound={group === 0 ? 'snare' : sounds[s.lane]}
+                data-selected={selected(group)}
+              >
                 <div className="group-label caption">
                   <span>
                     {group === 0 ? 'Ударные' : tracks[s.lane] + (group === 1 ? ' · 1–4' : ' · 5–8')}
@@ -213,6 +224,7 @@ export function FingerGuide({ composer: c, running }: { composer: Composer; runn
                     <button
                       key={g}
                       className="map-key caption"
+                      data-sound={padSound(pad, s.lane)}
                       aria-label={f + ' · ' + c.padName(pad)}
                       data-selected={groups.includes(String(g))}
                       data-hit={!!s.flashes[pad] || s.hover.split(',').includes(String(pad))}
@@ -263,7 +275,9 @@ export function FingerGuide({ composer: c, running }: { composer: Composer; runn
           : 'Подними точку выше пунктира. Выбери сторону и номер команды'}
       </div>
       <div className="row">
-        <Icon name="record-circle" size="3xs" />
+        <span className="record-icon">
+          <Icon name="record" size="3xs" />
+        </span>
         {s.method === 'strike'
           ? 'Для записи удерживай щипок над «Запись» до заполнения кольца'
           : 'Для записи вверху слева удерживай щипок № 1 до заполнения кольца'}
@@ -353,7 +367,10 @@ export function StudioInspector({
       </section>
       <section>
         <div className="subhead">
-          <h3>Сэмпл</h3>
+          <h3 className="instrument-label" data-sound="sample">
+            <span className="sound-dot" aria-hidden="true" />
+            Сэмпл
+          </h3>
           {s.clip && (
             <Action
               small
@@ -398,7 +415,14 @@ export function StudioInspector({
         </button>
         {mix &&
           tracks.map((label, i) => (
-            <Range key={label} label={label} value={song.levels[i]} max={100} change={(v) => c.mixer(i, v)} />
+            <Range
+              key={label}
+              label={label}
+              sound={sounds[i]}
+              value={song.levels[i]}
+              max={100}
+              change={(v) => c.mixer(i, v)}
+            />
           ))}
       </section>
       <section className="export">
@@ -416,7 +440,8 @@ export function StudioInspector({
         {confirm ? (
           <div className="confirm">
             <Button
-              family="neutral"
+              family="status"
+              status="negative"
               appearance="soft"
               size="xs"
               onClick={() => {
@@ -435,7 +460,11 @@ export function StudioInspector({
             Новый трек
           </Button>
         )}
-        <span className="muted caption" role="status">
+        <span
+          className="muted caption signal"
+          data-status={s.notice ? s.noticeTone : undefined}
+          role="status"
+        >
           {s.notice || 'Автосохранение в этом браузере'}
         </span>
       </section>
@@ -482,10 +511,16 @@ export function Timeline({ composer: c }: { composer: Composer }) {
   useEffect(close, [s.bar])
   const track = (lane: number) => tracks[lane]
   return (
-    <aside className="panel beats timeline" aria-label="Секвенсор трека" inert={!!s.tuning}>
+    <aside
+      className="panel beats timeline"
+      data-recording={s.armed && s.playing}
+      aria-label="Секвенсор трека"
+      inert={!!s.tuning}
+    >
       <div className="beat-head">
         <Action
           name={s.playing ? 'pause' : 'play'}
+          status="positive"
           label={s.playing ? 'Пауза' : 'Воспроизвести'}
           onClick={() => c.transport()}
           side="top"
@@ -494,10 +529,11 @@ export function Timeline({ composer: c }: { composer: Composer }) {
         <span className="arm" data-armed={s.armed}>
           <Button
             size="xs"
-            family="neutral"
+            family="status"
+            status={s.armed && !s.playing ? 'warning' : 'negative'}
             appearance={s.armed ? 'soft' : 'ghost'}
             aria-pressed={s.armed}
-            startIcon={<Icon name="record-circle" />}
+            startIcon={<Icon name="record" />}
             onClick={() => c.set({ armed: !s.armed })}
           >
             {c.recordLabel}
@@ -580,6 +616,7 @@ export function Timeline({ composer: c }: { composer: Composer }) {
             linear
             side="top"
             name="trash-bin"
+            status={bars.length > 1 ? 'negative' : undefined}
             label="Удалить такт"
             onClick={() => c.clear(true)}
             disabled={bars.length === 1}
@@ -615,7 +652,13 @@ export function Timeline({ composer: c }: { composer: Composer }) {
         }}
       >
         {bar.map((row, i) => (
-          <div className="beat-row" key={i} data-muted={s.song.muted[i]} data-lane={s.lane === i}>
+          <div
+            className="beat-row"
+            data-sound={sounds[i]}
+            key={i}
+            data-muted={s.song.muted[i]}
+            data-lane={s.lane === i}
+          >
             <button
               className="lane"
               onClick={() => c.mixer(i)}
@@ -623,7 +666,7 @@ export function Timeline({ composer: c }: { composer: Composer }) {
               aria-label={track(i)}
             >
               <Icon name={s.song.muted[i] ? 'volume-cross' : 'volume-loud'} size="min" iconStyle="linear" />
-              {track(i)}
+              <span>{track(i)}</span>
             </button>
             {row.map((hit, j) => {
               const id = i * 16 + j
@@ -671,12 +714,14 @@ export function Timeline({ composer: c }: { composer: Composer }) {
       {editing && (
         <div
           className="panel pitch-editor"
+          data-sound={sounds[editing.lane]}
           role="dialog"
           aria-label="Выбор ноты"
           style={{ left: editing.left, top: editing.top }}
         >
           <div className="subhead">
-            <strong>
+            <strong className="instrument-label">
+              <span className="sound-dot" aria-hidden="true" />
               {track(editing.lane)} · Шаг {editing.step + 1}
             </strong>
             <Button

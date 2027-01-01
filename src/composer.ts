@@ -61,6 +61,7 @@ type Snapshot = {
   canUndo: boolean
   clip: string
   notice: string
+  noticeTone: 'positive' | 'negative' | 'warning'
   busy: boolean
   hover: string
   tools: string
@@ -89,6 +90,7 @@ export class Composer {
     canUndo: false,
     clip: '',
     notice: '',
+    noticeTone: 'positive',
     busy: false,
     hover: '',
     tools: '',
@@ -148,9 +150,9 @@ export class Composer {
     this.state = { ...this.state, ...change }
     this.listeners.forEach((fn) => fn())
   }
-  private tell(notice: string) {
+  private tell(notice: string, noticeTone: Snapshot['noticeTone'] = 'negative') {
     clearTimeout(this.messageTimer)
-    this.patch({ notice })
+    this.patch({ notice, noticeTone })
     this.messageTimer = window.setTimeout(() => this.patch({ notice: '' }), 3500)
   }
   async restoreClip() {
@@ -173,7 +175,7 @@ export class Composer {
       await clipStore(clip ?? null)
       this.useClip(clip)
       this.patch({ lane: 7 })
-      this.tell(file ? 'Сэмпл разделён на 8 частей' : 'Возвращён встроенный звук')
+      this.tell(file ? 'Сэмпл разделён на 8 частей' : 'Возвращён встроенный звук', 'positive')
     } catch (e) {
       this.tell(
         e instanceof Error && e.name === 'Error'
@@ -205,7 +207,7 @@ export class Composer {
     try {
       localStorage.setItem(projectKey, JSON.stringify(this.state.song))
     } catch {
-      this.tell('Хранилище недоступно. Скачай WAV')
+      this.tell('Хранилище недоступно. Скачай WAV', 'warning')
     }
   }
   private edit(song: Song, bar = this.state.bar, remember = true) {

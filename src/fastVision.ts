@@ -6,7 +6,7 @@ import { makeDetector } from './liteNet.ts'
 // Если видны обе, обрабатываем по одной на каждом ядре.
 function assistant(bytes: Uint8Array) {
   if (navigator.hardwareConcurrency < 4) return
-  const worker = new Worker(new URL('./second.worker.ts', import.meta.url))
+  const worker = new Worker(new URL('./second.worker.ts', import.meta.url), { type: 'module' })
   let ready = false
   let receive: ((result: Crop[] | Candidate | null | undefined) => void) | undefined
   const stop = () => {

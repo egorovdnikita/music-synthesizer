@@ -1,3 +1,4 @@
+import { rhythmSounds } from './soundColor'
 import { useSyncExternalStore, useRef, useState } from 'react'
 import { Icon } from '@box-ui/icons'
 import { Button } from '@box-ui/react'
@@ -68,6 +69,7 @@ export function BeatPanel({
         ) : (
           <Action
             name={playing ? 'pause' : 'play'}
+            status="positive"
             label={playing ? 'Остановить бит' : 'Послушать бит'}
             small
             onClick={togglePreview}
@@ -157,6 +159,7 @@ export function BeatPanel({
           <div
             key={lanes[i]}
             className="beat-row"
+            data-sound={rhythmSounds[i]}
             data-muted={s.muted[i]}
             data-lane={s.lane === i && !s.choosing}
           >
@@ -167,7 +170,7 @@ export function BeatPanel({
               onClick={() => studio.mute(i)}
             >
               <Icon name={s.muted[i] ? 'volume-cross' : 'volume-loud'} iconStyle="linear" size="min" />
-              {lanes[i]}
+              <span>{lanes[i]}</span>
             </button>
             {row.map((on, j) => {
               const index = i * 16 + j

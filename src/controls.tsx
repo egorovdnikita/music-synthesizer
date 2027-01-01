@@ -1,11 +1,13 @@
 import { useRef, useId, type ReactNode } from 'react'
-import { Button, IconButton } from '@box-ui/react'
+import { Button, IconButton, type StatusTone } from '@box-ui/react'
 import { Icon, type IconName } from '@box-ui/icons'
+import type { Sound } from './soundColor'
 
 export function Action({
   name,
   label,
   pressed,
+  status,
   onClick,
   small = false,
   linear = false,
@@ -15,6 +17,7 @@ export function Action({
   name: IconName
   label: string
   pressed?: boolean
+  status?: StatusTone
   onClick: () => void
   small?: boolean
   linear?: boolean
@@ -24,8 +27,9 @@ export function Action({
   return (
     <span className={'action ' + side}>
       <IconButton
-        family="neutral"
-        appearance={pressed && !small ? 'soft' : 'ghost'}
+        family={status ? 'status' : name === 'repeat' && pressed ? 'accent' : 'neutral'}
+        status={status}
+        appearance={pressed && (!small || name === 'repeat') ? 'soft' : 'ghost'}
         size={small ? 'xs' : 's'}
         icon={<Icon name={name} iconStyle={linear ? 'linear' : undefined} />}
         aria-label={label}
@@ -45,6 +49,7 @@ export function Range({
   min = 0,
   max,
   step = 1,
+  sound,
   unit = '%',
   change,
 }: {
@@ -54,11 +59,12 @@ export function Range({
   max: number
   step?: number
   unit?: string
+  sound?: Sound
   change: (v: number) => void
 }) {
   const shown = value + ' ' + unit
   return (
-    <label className="range">
+    <label className="range" data-sound={sound}>
       <span>
         {label}
         <span>{shown}</span>

@@ -5,6 +5,7 @@ import type { Studio } from './studio.ts'
 import { patterns, lanes } from './rhythm.ts'
 import type { Session } from './session.ts'
 
+import { commandSound, padSound, rhythmSounds, sounds } from './soundColor.ts'
 import { handPainter } from './hand.ts'
 import { commandBoundary } from './fingers.ts'
 export function fit(w: number, h: number, vw: number, vh: number) {
@@ -18,7 +19,10 @@ function palette(canvas: HTMLCanvasElement) {
   const style = getComputedStyle(canvas)
   const token = (key: string) => style.getPropertyValue('--' + key).trim()
   return {
-    blue: token('playing'),
+    accent: token('playing'),
+    tones: Object.fromEntries(
+      [...sounds, 'record', 'waiting', 'play'].map((key) => [key, token('sound-' + key)]),
+    ),
     ink: token('surface-base-content-strong'),
     page: token('surface-base-fill-page'),
     font:
@@ -80,7 +84,7 @@ export function mountCanvas(
         c.stroke()
         c.beginPath()
         c.arc(pos.x, pos.y, 16, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * composer.tuningProgress)
-        c.strokeStyle = colors.blue
+        c.strokeStyle = colors.accent
         c.stroke()
         c.restore()
       }
@@ -88,7 +92,8 @@ export function mountCanvas(
     }
     const p = v ? map(v.palm) : { x: w / 2, y: h / 2 }
     const y = Math.floor(composer ? h / 2 : p.y) + 0.5
-    c.strokeStyle = colors.blue
+    const state = composer?.snapshot
+    c.strokeStyle = state?.armed ? colors.tones[state.playing ? 'record' : 'waiting'] : colors.accent
     c.lineWidth = 1
     c.globalAlpha = v || rhythm.mode !== 'idle' ? 1 : 0.55
     c.beginPath()
@@ -112,6 +117,12 @@ export function mountCanvas(
       const numbered = composer.snapshot.method !== 'strike'
       const boundary = map({ x: 0, y: numbered ? commandBoundary : controlZone }).y
       const controls = composer.controls
+      const { lane, arranging, armed, playing } = composer.snapshot
+      const commandColor = (tool: number) => {
+        const role = commandSound(tool, arranging, armed, playing)
+        return role ? colors.tones[role] : colors.accent
+      }
+      const padColor = (pad: number) => colors.tones[padSound(pad, lane)]
       c.strokeStyle = colors.ink
       c.globalAlpha = 0.28
       c.setLineDash([4, 6])
@@ -130,6 +141,10 @@ export function mountCanvas(
             offset = (hand.group % 3) * 4
           const points = voice.hand.map(map)
           const active = hand.held
+          let accent = colors.accent
+          if (upper && active.length) accent = commandColor(offset + active[0])
+          if (hand.group === 0 && !active.length) accent = colors.tones.snare
+          else if (!upper && hand.group >= 0) accent = padColor(offset + (active[0] ?? 0))
           if (!upper) {
             for (const f of active) {
               const tip = points[8 + 4 * f],
@@ -139,25 +154,33 @@ export function mountCanvas(
               c.moveTo(tip.x, tip.y)
               c.bezierCurveTo(tip.x, tip.y + 60, target, h - 110, target, h - 36)
               c.lineWidth = 1.5
-              c.strokeStyle = colors.blue
+              c.strokeStyle = padColor(offset + f)
               c.globalAlpha = 0.7
               c.stroke()
               c.restore()
             }
           }
-          paintHand(points, colors, w, h, true, active, upper || composer.snapshot.method === 'touch')
+          paintHand(
+            points,
+            { ...colors, accent },
+            w,
+            h,
+            true,
+            active,
+            upper || composer.snapshot.method === 'touch',
+          )
           // Именно центр ладони выбирает область, даже если пальцы уже пересекли пунктир.
           c.save()
           c.beginPath()
           c.arc(pos.x, pos.y, 6, 0, Math.PI * 2)
           c.lineWidth = 1.5
-          c.strokeStyle = colors.blue
+          c.strokeStyle = accent
           c.fillStyle = colors.page
           c.fill()
           c.stroke()
           c.beginPath()
           c.arc(pos.x, pos.y, 2.5, 0, Math.PI * 2)
-          c.fillStyle = upper || active.length ? colors.ink : colors.blue
+          c.fillStyle = upper || active.length ? colors.ink : accent
           c.fill()
           c.restore()
           if (active.length && !upper && h > 360) {
@@ -176,7 +199,7 @@ export function mountCanvas(
             )
             c.beginPath()
             c.roundRect(left, top, width, 23, 12)
-            c.fillStyle = colors.blue
+            c.fillStyle = accent
             c.fill()
             c.fillStyle = colors.page
             c.textAlign = 'center'
@@ -187,12 +210,13 @@ export function mountCanvas(
           return
         }
         const { pad, tool } = composer.gestures[i]
+        const accent = pad >= 0 ? padColor(pad) : commandColor(tool)
         const struck = !!composer.snapshot.flashes[pad]
         const label = tool >= 0 ? controls[tool] : pad >= 0 ? composer.padName(pad) : ''
         if (pad >= 0) {
           const target = padCenters[pad] ?? pos.x
           c.lineWidth = 1
-          c.strokeStyle = colors.blue
+          c.strokeStyle = accent
           c.globalAlpha = struck ? 0.95 : 0.42
           c.beginPath()
           c.moveTo(pos.x, pos.y)
@@ -200,7 +224,7 @@ export function mountCanvas(
           c.stroke()
           c.globalAlpha = 1
         }
-        drawHand(voice, pos.x, pos.y, struck && !silent, composer.recordHand === i ? '' : label, map)
+        drawHand(voice, pos.x, pos.y, struck && !silent, composer.recordHand === i ? '' : label, map, accent)
       })
       const holding = [v, beat][composer.recordHand]
       if (holding) {
@@ -216,7 +240,7 @@ export function mountCanvas(
         c.stroke()
         c.beginPath()
         c.arc(x, y, 15, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * composer.recordProgress)
-        c.strokeStyle = colors.blue
+        c.strokeStyle = colors.tones.record
         c.stroke()
         textAt('Удерживай для записи', x + 26, y + 4, colors.ink)
         c.restore()
@@ -250,14 +274,22 @@ export function mountCanvas(
               : edit?.lane === rhythm.lane && performance.now() < edit.until
                 ? lanes[rhythm.lane] + ' · ' + edit.text
                 : 'Бит · ' + lanes[rhythm.lane]
-      drawHand(beat, pos.x, pos.y, !silent && rhythm.mode === 'hand' && !!rhythm.level, message, map)
+      drawHand(
+        beat,
+        pos.x,
+        pos.y,
+        !silent && rhythm.mode === 'hand' && !!rhythm.level,
+        message,
+        map,
+        colors.tones[rhythmSounds[rhythm.lane]],
+      )
       if (rhythm.choosing) {
         const labels = patterns.map((p) => p.name)
         const x = pos.x > w / 2 ? 12 : w - 94
         for (let i = 0; i < labels.length; i++) {
           const cy = map({ x: 0, y: 0.23 + 0.18 * i }).y
           c.globalAlpha = i === rhythm.lane ? 1 : 0.65
-          textAt(labels[i], x, cy, i === rhythm.lane ? colors.blue : colors.ink)
+          textAt(labels[i], x, cy, i === rhythm.lane ? colors.accent : colors.ink)
         }
         c.globalAlpha = 1
       }
@@ -270,14 +302,15 @@ export function mountCanvas(
     audible: boolean,
     caption: string,
     map: (p: Point) => Point,
+    accent = colors.accent,
   ) {
     const points = v.hand.map(map)
-    paintHand(points, colors, w, h, false, audible ? [0] : [], true)
+    paintHand(points, { ...colors, accent }, w, h, false, audible ? [0] : [], true)
     c.lineWidth = 1.5
     const radius = 6 + (audible ? 8 * v.level : 0)
     c.beginPath()
     c.arc(x, y, radius, 0, 2 * Math.PI)
-    c.strokeStyle = c.fillStyle = colors.blue
+    c.strokeStyle = c.fillStyle = accent
     if (audible) c.fill()
     else c.stroke()
     if (caption) label(caption, x, y, radius)

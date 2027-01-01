@@ -22,6 +22,17 @@
   --inspector: 320px;
   --motion: 200ms ease-out;
   --playing: var(--color-blue-400);
+  --sound-kick: var(--color-orange-400);
+  --sound-snare: var(--color-amber-350);
+  --sound-hat: var(--color-yellow-300);
+  --sound-clap: var(--color-orange-250);
+  --sound-keys: var(--color-teal-350);
+  --sound-bass: var(--color-violet-350);
+  --sound-chords: var(--color-pink-350);
+  --sound-sample: var(--color-sky-350);
+  --sound-record: var(--system-color-negative-300);
+  --sound-waiting: var(--system-color-warning-300);
+  --sound-play: var(--system-color-positive-350);
   --ink: var(--surface-base-content-strong);
   --muted: var(--surface-base-content-muted);
   --subtle: var(--surface-base-content-subtle);
@@ -33,6 +44,69 @@
 :root[data-theme='light'] {
   color-scheme: light;
   --playing: var(--color-blue-650);
+  --sound-kick: var(--color-orange-750);
+  --sound-snare: var(--color-amber-750);
+  --sound-hat: var(--color-yellow-800);
+  --sound-clap: var(--color-orange-800);
+  --sound-keys: var(--color-teal-750);
+  --sound-bass: var(--color-violet-700);
+  --sound-chords: var(--color-pink-750);
+  --sound-sample: var(--color-sky-750);
+  --sound-record: var(--system-color-negative-900);
+  --sound-waiting: var(--system-color-warning-800);
+  --sound-play: var(--system-color-positive-850);
+}
+/* Одна дорожка сохраняет цвет в справке, на пэдах, в сетке и в микшере. */
+[data-sound='kick'] {
+  --sound: var(--sound-kick);
+}
+[data-sound='snare'] {
+  --sound: var(--sound-snare);
+}
+[data-sound='hat'] {
+  --sound: var(--sound-hat);
+}
+[data-sound='clap'] {
+  --sound: var(--sound-clap);
+}
+[data-sound='keys'] {
+  --sound: var(--sound-keys);
+}
+[data-sound='bass'] {
+  --sound: var(--sound-bass);
+}
+[data-sound='chords'] {
+  --sound: var(--sound-chords);
+}
+[data-sound='sample'] {
+  --sound: var(--sound-sample);
+}
+[data-sound='record'] {
+  --sound: var(--sound-record);
+}
+[data-sound='waiting'] {
+  --sound: var(--sound-waiting);
+}
+[data-sound='play'] {
+  --sound: var(--sound-play);
+}
+
+.instrument-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-3xs);
+}
+.sound-dot,
+.camera-dot {
+  display: inline-block;
+  flex: none;
+  width: var(--size-8);
+  height: var(--size-8);
+  border-radius: var(--rounding-full);
+  background: var(--sound, currentColor);
+}
+.camera-dot {
+  color: var(--subtle);
 }
 body {
   margin: 0;
@@ -359,6 +433,13 @@ h3 {
   border-radius: var(--rounding-full);
   background: var(--ink);
 }
+.range[data-sound] .track i,
+.range[data-sound] input::-webkit-slider-thumb {
+  background: var(--sound);
+}
+.range[data-sound] > span:first-child > span {
+  color: var(--sound);
+}
 .range input:active::-webkit-slider-thumb {
   background: var(--muted);
 }
@@ -432,9 +513,11 @@ video.visible {
 .below {
   top: calc(50% + var(--spacing-m));
 }
+.signal[data-status],
 .error {
   color: var(--status-color-content-on-dark);
 }
+[data-theme='light'] .signal[data-status],
 [data-theme='light'] .error {
   color: var(--status-color-content-on-light);
 }
@@ -548,6 +631,12 @@ main {
 .beat-row > :nth-child(14) {
   grid-column: 17;
 }
+.beats {
+  --cursor: var(--sound-play);
+}
+.beats[data-recording='true'] {
+  --cursor: var(--sound-record);
+}
 .beat-ruler {
   color: var(--muted);
   text-align: center;
@@ -561,7 +650,7 @@ main {
   position: relative;
 }
 .beat-ruler > span[data-cursor='true'] {
-  color: var(--playing);
+  color: var(--cursor);
 }
 .beat-ruler > span[data-cursor='true']:empty:after {
   content: '';
@@ -572,7 +661,7 @@ main {
   width: var(--size-6);
   height: var(--size-6);
   border-radius: var(--rounding-full);
-  background: var(--playing);
+  background: var(--cursor);
 }
 .step,
 .lane {
@@ -591,15 +680,20 @@ main {
   gap: var(--spacing-3xs);
   padding-left: var(--spacing-3xs);
   background: none;
+  color: var(--sound);
 }
-.lane svg {
+.lane span {
+  color: var(--ink);
+}
+.beat-row[data-muted='true'] .lane {
   color: var(--muted);
 }
 .step {
   background: var(--layer);
 }
 .step[aria-pressed='true'] {
-  background: var(--ink);
+  background: var(--sound);
+  color: var(--page);
 }
 .lane:hover {
   background: var(--layer);
@@ -619,16 +713,18 @@ main {
 .beat-row[data-muted='true'] .step {
   opacity: 0.42;
 }
-.beat-row[data-lane='true'] .lane,
-.beat-row[data-lane='true'] svg {
-  color: var(--playing);
+.beat-row[data-lane='true']:not([data-muted='true']) .lane span {
+  color: inherit;
 }
-.step[data-current='true'] {
-  outline: 1px solid var(--playing);
+.beat-row[data-lane='true']:not([data-muted='true']) .lane {
+  background: color-mix(in srgb, var(--sound) 10%, transparent);
+}
+.step[data-current='true']:not(:focus-visible) {
+  outline: 1px solid var(--cursor);
   outline-offset: -1px;
 }
 .step[aria-pressed='true'][data-current='true'] {
-  background: var(--playing);
+  background: var(--ink);
 }
 @container (width < 765px) {
   .beat-head {
@@ -744,11 +840,6 @@ main[data-creating='true'] {
   opacity: 0.44;
   cursor: default;
 }
-.air:hover:not(:disabled),
-.air[data-over='true'] {
-  border-color: var(--ink);
-  color: var(--ink);
-}
 .air:focus-visible,
 .mix-open:focus-visible,
 .keypair select:focus-visible {
@@ -756,6 +847,8 @@ main[data-creating='true'] {
   outline-offset: 1px;
 }
 .pad {
+  background: color-mix(in srgb, var(--sound) 6%, var(--raised));
+  border-color: color-mix(in srgb, var(--sound) 18%, var(--raised));
   flex: 1;
   padding: 0;
   min-height: var(--size-56);
@@ -768,26 +861,30 @@ main[data-creating='true'] {
 .performance[data-fingers='false'] .pad:nth-child(4) {
   margin-right: var(--spacing-2xs);
 }
-.pad small,
 .muted,
 .mode-label,
 .clip-name {
   color: var(--muted);
 }
-.pad[data-over='true'],
+.air {
+  --tint: var(--sound, var(--playing));
+}
+.air:where([data-sound]) .finger-key {
+  background: color-mix(in srgb, var(--tint) 16%, transparent);
+  color: var(--tint);
+}
+.pad small,
+.instruments .air[data-sound] {
+  color: var(--sound);
+}
+.air:hover:not(:disabled),
 .air[data-over='true'] {
-  border-color: var(--playing);
+  border-color: var(--tint);
 }
-.pad[data-hit='true'],
-.pad:active,
-.instruments .air:active {
-  background: var(--playing);
-  color: var(--page);
+.pad[data-sounding='true']:not([data-hit='true'], [data-over='true'], :active) {
+  border-bottom: 3px solid var(--sound);
 }
-.pad[data-sounding='true'] {
-  border-bottom: 3px solid var(--playing);
-}
-.pad[data-hit='true'] small {
+.pad:is([data-hit='true'], [data-over='true'], :active) small {
   color: inherit;
 }
 .timeline .steps {
@@ -795,13 +892,6 @@ main[data-creating='true'] {
 }
 .timeline .beat-row {
   min-height: 0;
-}
-.timeline .step[aria-pressed='true'] {
-  color: var(--page);
-  background: var(--playing);
-}
-.timeline .step[aria-pressed='true'][data-current='true'] {
-  background: var(--ink);
 }
 .pitch-editor .tick {
   margin: 0;
@@ -816,10 +906,8 @@ main[data-creating='true'] {
   display: flex;
   align-items: center;
 }
-.arm[data-armed='true'],
-.navigation .action:has(button[aria-pressed='true']) {
-  outline: 1px solid var(--playing);
-  border-radius: var(--rounding-full);
+.record-icon {
+  color: var(--sound-record);
 }
 .navigation,
 .subhead,
@@ -1093,18 +1181,17 @@ main[data-creating='true'] {
   cursor: pointer;
   border: none;
   border-radius: var(--rounding-xs);
-  color: var(--muted);
   background: none;
   padding: var(--spacing-3xs) 0;
+  color: var(--sound);
 }
 .map-key:hover,
 .map-key[data-selected='true'] {
-  background: var(--color-blue-alpha-16);
-  color: var(--playing);
+  background: color-mix(in srgb, var(--sound) 14%, transparent);
 }
 .map-key:active,
 .map-key[data-hit='true'] {
-  background: var(--playing);
+  background: var(--sound);
   color: var(--page);
 }
 .map-key:focus-visible {
@@ -1141,33 +1228,22 @@ main[data-creating='true'] {
   content: '';
   height: 1px;
   flex: 1;
-  background: var(--line);
+  background: color-mix(in srgb, var(--sound) 26%, transparent);
 }
 .group-label > span {
   background: var(--page);
 }
-.pad-group[data-selected='true'] .group-label,
-.command-group[data-selected='true'] .air,
-.pad-group[data-selected='true'] .pad {
-  color: var(--playing);
+.pad-group .group-label {
+  color: var(--sound);
 }
 .pad-group[data-selected='true'] .group-label:after {
-  background: var(--playing);
+  background: var(--sound);
 }
 .command-group[data-selected='true'] .air,
 .pad-group[data-selected='true'] .pad {
-  background: var(--color-blue-alpha-16);
-  border-color: var(--color-blue-alpha-48);
-}
-.command-group[data-selected='true'] .air[data-over='true'],
-.pad-group .pad[data-hit='true'],
-.pad-group .pad[data-over='true'],
-.pad-group .pad:active {
-  background: var(--playing);
-  color: var(--page);
-}
-.pad-group .pad[data-over='true'] {
-  border-color: var(--playing);
+  color: var(--tint);
+  background: color-mix(in srgb, var(--tint) 15%, var(--raised));
+  border-color: color-mix(in srgb, var(--tint) 52%, var(--raised));
 }
 .pad-group .pad {
   flex-direction: row;
@@ -1185,19 +1261,21 @@ main[data-creating='true'] {
 }
 [data-selected='true'] .finger-key {
   color: var(--page);
-  background: var(--playing);
+  background: var(--tint);
 }
-[data-selected='true'] .air[data-over='true'] .finger-key,
-.pad-group .pad[data-hit='true'] .finger-key {
-  background: var(--page);
-  color: var(--playing);
+.instruments .air[aria-pressed='true'] {
+  border-color: var(--tint);
+  color: var(--tint);
 }
-.instruments .command-group .air[aria-pressed='true'] {
-  border-color: var(--playing);
-  color: var(--playing);
-}
-.command-group .air[data-over='true'][aria-pressed='true'] {
+.performance .pads .pad:is([data-hit='true'], [data-over='true'], :active),
+.performance .instruments .air:is([data-over='true'], :active):not(:disabled) {
+  background: var(--tint);
+  border-color: var(--tint);
   color: var(--page);
+}
+.performance .air:is([data-hit='true'], [data-over='true'], :active) .finger-key {
+  background: var(--page);
+  color: var(--tint);
 }
 @container (width < 1030px) {
   .performance[data-fingers='true'] .pad-group .pad {
